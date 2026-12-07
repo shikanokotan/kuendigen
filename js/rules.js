@@ -1,5 +1,6 @@
 // Legal rules engine: which delivery method is required/recommended,
-// and the deadline calculator (Kündigungsfrist).
+// and the deadline calculator (Kündigungsfrist). Germany here; Austria/Switzerland verdicts in verdict-dach.js.
+import { dachVerdict } from "./verdict-dach.js?v=202612071143";
 
 const DAY = 86400000;
 
@@ -77,8 +78,45 @@ export function computeDeadline(input) {
   const now = input.now || today();
   const notice = input.notice || { value: 1, unit: "month" };
   const out = { end: null, sendBy: null, rule: "" };
+  const cc = input.country || "de";
+  const monthEndOf = (d) => new Date(d.getFullYear(), d.getMonth(), lastDay(d.getFullYear(), d.getMonth()));
+  const toMonthEnd = (rule) => {
+    out.end = monthEndOf(addNotice(now, notice)); out.sendBy = latestReceipt(out.end, notice); out.rule = rule; return out;
+  };
 
-  if (input.catId === "miete") {
+  if (cc === "ch") {
+    if (input.catId === "miete") {
+      let end = monthEndOf(addNotice(now, notice));
+      if (end.getMonth() === 11) end = new Date(end.getFullYear() + 1, 0, 31); // 31 Dec is usually not a local termination date
+      out.end = end; out.sendBy = latestReceipt(end, notice);
+      out.rule = "Art. 266c OR: 3 Monate auf ortsüblichen Termin (Annahme: Monatsende ausser Dezember)";
+      return out;
+    }
+    if (input.catId === "arbeit") {
+      if (input.probezeit) { out.end = addDays(now, 7); out.sendBy = now; out.anytime = true; out.rule = "Art. 335b OR: Probezeit 7 Tage"; return out; }
+      return toMonthEnd("Art. 335c OR: 1–3 Monate (je nach Dienstjahr) auf Monatsende");
+    }
+    if (input.catId === "krankenkasse") {
+      let y = now.getFullYear();
+      const deadline = (yy) => { let d = new Date(yy, 10, 30); while (d.getDay() === 0 || d.getDay() === 6) d = addDays(d, -1); return d; };
+      if (now > deadline(y)) y++;
+      out.end = new Date(y, 11, 31); out.sendBy = deadline(y);
+      out.rule = "KVG: Eingang bis 30.11. → Wechsel auf 31.12. (mit ordentlicher Franchise auch Eingang bis 31.03. → 30.06.)";
+      return out;
+    }
+    if (["strom", "gas"].includes(input.catId)) {
+      out.end = now; out.sendBy = now; out.anytime = true; out.rule = "Abmeldung beim lokalen Werk auf das Auszugsdatum"; return out;
+    }
+  }
+  if (cc === "at") {
+    if (input.catId === "miete") return toMonthEnd("Vertrag / §1116 ABGB: Frist zum Monatsletzten (befristet nach 1 Jahr: 3 Monate, §29 MRG)");
+    if (input.catId === "arbeit") {
+      if (input.probezeit) { out.end = now; out.sendBy = now; out.anytime = true; out.rule = "Probezeit: jederzeit ohne Frist"; return out; }
+      return toMonthEnd("§20 AngG / §1159 ABGB: 1 Monat zum Monatsletzten");
+    }
+  }
+
+  if (cc === "de" && input.catId === "miete") {
     const third = nthWorkday(now.getFullYear(), now.getMonth(), 3);
     const base = now <= third ? now.getMonth() : now.getMonth() + 1;
     const endMonth = new Date(now.getFullYear(), base + 2, 1);
@@ -88,7 +126,7 @@ export function computeDeadline(input) {
     out.rule = "§573c BGB: 3 Monate, Zugang bis 3. Werktag";
     return out;
   }
-  if (input.catId === "arbeit") {
+  if (cc === "de" && input.catId === "arbeit") {
     const days = input.probezeit ? 14 : (notice.unit === "week" ? notice.value * 7 : null);
     if (input.probezeit) {
       out.end = addDays(now, 14); out.sendBy = now; out.anytime = true; out.rule = "§622 Abs. 3 BGB: Probezeit 2 Wochen";
@@ -108,13 +146,13 @@ export function computeDeadline(input) {
     out.rule = "Vertragliche Frist zum Monatsende";
     return out;
   }
-  if (input.catId === "krankenkasse") {
+  if (cc === "de" && input.catId === "krankenkasse") {
     const e = new Date(now.getFullYear(), now.getMonth() + 3, 0);
     out.end = e; out.sendBy = new Date(now.getFullYear(), now.getMonth() + 1, 0);
     out.rule = "§175 SGB V: 2 volle Kalendermonate";
     return out;
   }
-  if (input.grundversorgung) {
+  if (cc === "de" && input.grundversorgung) {
     out.end = addDays(now, 14); out.sendBy = now; out.anytime = true;
     out.rule = "§20 StromGVV / GasGVV: 2 Wochen";
     return out;
@@ -138,8 +176,13 @@ export function computeDeadline(input) {
   // After the minimum term.
   const newLaw = start >= new Date(2022, 2, 1) || (["mobilfunk", "internet"].includes(input.catId) && start >= new Date(2021, 11, 1));
   let renewal = input.renewal;
-  if (renewal === "monthly" && !newLaw) renewal = "yearly";
+  if (cc === "de" && renewal === "monthly" && !newLaw) renewal = "yearly";
 
+  if (renewal === "monthly" && cc !== "de") {
+    out.end = addNotice(now, notice); out.sendBy = now; out.anytime = true;
+    out.rule = "Monatlich kündbar laut Vertrag";
+    return out;
+  }
   if (renewal === "monthly") {
     const n = notice.value ? notice : { value: 1, unit: "month" };
     out.end = addNotice(now, n.unit === "month" && n.value > 1 ? { value: 1, unit: "month" } : n);
@@ -177,8 +220,13 @@ export function verdict(ctx) {
   let key = "textform";
 
   const preOct2016 = ctx.start && ctx.start < new Date(2016, 9, 1);
+  const cc = ctx.country || "de";
+  let dach = null;
 
-  if (form === "schrift") {
+  if (cc !== "de") {
+    dach = dachVerdict(cat, form, cc, p);
+    level = dach.level; key = dach.key;
+  } else if (form === "schrift") {
     level = "red"; key = "schriftform";
     p(
       cat.id === "miete"
@@ -253,13 +301,18 @@ export function verdict(ctx) {
     }
   }
 
-  if (ctx.type === "widerruf") {
+  if (ctx.type === "widerruf" && cc === "at") {
+    p("撤回（Rücktritt）：远程或上门签订的合同通常有14天撤回期（§11 FAGG），在期限内发出即可，Email 足够。",
+      "Rücktritt: Bei Fern- und Auswärtsgeschäften 14 Tage Rücktrittsfrist (§11 FAGG); rechtzeitige Absendung genügt, E-Mail reicht.",
+      "Withdrawal (Rücktritt): distance and off-premises contracts usually have a 14-day withdrawal period (§11 FAGG); sending it in time is enough, e-mail is fine.");
+  } else if (ctx.type === "widerruf") {
     p("撤回（Widerruf）：远程签订的合同通常有14天撤回期（§355 BGB），只需在期限内“发出”即可，Email 足够。",
       "Widerruf: Bei Fernabsatzverträgen 14 Tage Widerrufsfrist (§355 BGB); rechtzeitige Absendung genügt, E-Mail reicht.",
       "Withdrawal (Widerruf): contracts concluded at a distance usually have a 14-day withdrawal period (§355 BGB); sending it in time is enough, e-mail is fine.");
   }
 
   // Channel matrix
+  if (dach) return { level, key, points, channels: dach.channels, titleKey: dach.titleKey, noLetter: dach.noLetter };
   const hasEmail = !!(provider?.email);
   const hasBtn = !!(provider?.cancelUrl || provider?.contactForm || provider?.onlineOnly);
   const channels = [];

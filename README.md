@@ -1,6 +1,10 @@
-# ✂️ Kündigungshelfer：德国合同快速解约
+# ✂️ Kündigungshelfer：德国 · 奥地利 · 瑞士合同快速解约
 
 纯静态网站，可直接部署到 GitHub Pages。不需要构建步骤，不需要后端。
+
+在线地址：https://shikanokotan.github.io/kuendigen/ （英文：`/en/`，指定国家：`?country=at` / `?country=ch`）
+
+- **三个国家**：🇩🇪 德国、🇦🇹 奥地利、🇨🇭 瑞士——每个国家有自己的期限规则、形式要求（要不要签名 / 挂号信）、服务商数据库和信件措辞（瑞士用 ss 代替 ß、LSV 代替 SEPA、DSG 代替 DSGVO、奥地利用 §11 FAGG 撤回）
 
 - **17 类合同**：手机、宽带、电/气、健身房、流媒体、报刊、保险、车险、医保、银行、协会、租房、劳动合同、广播费（GEZ）、BahnCard/德国票、其他
 - **解约信生成**：符合 DIN 5008 格式的德语信件，支持普通解约、特别解约（涨价、搬家 §60 TKG、网速不足 §57 TKG、保费上涨、理赔、疾病、死亡等）以及 14 天撤回（Widerruf）
@@ -67,6 +71,8 @@ js/rules.js         期限计算 + 送达方式判断（红/橙/绿）
 js/letter.js        德语解约信生成
 js/pdf.js           PDF 导出（DIN 5008）
 js/search.js        地址搜索（本地 / Wikidata / 代理抓取）
+js/countries.js     奥地利 / 瑞士的类别覆盖规则和服务商
+js/verdict-dach.js  奥地利 / 瑞士的送达方式判断
 js/i18n.js          中文 / 德文文案
 worker/cors-proxy.js Cloudflare Worker 代理
 worker/wrangler.toml Worker 部署配置
@@ -78,4 +84,4 @@ worker/wrangler.toml Worker 部署配置
 
 ## 免责声明
 
-本工具不构成法律建议。法律信息截至 2026 年 12 月。服务商地址可能变动，请始终以最新账单或合同确认书上的地址为准。
+本工具不构成法律建议。法律信息截至 2026 年 12 月（奥地利、瑞士部分基于公开的官方与咨询机构资料整理，尤其值得自行核实）。服务商地址可能变动，请始终以最新账单或合同确认书上的地址为准。

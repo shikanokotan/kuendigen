@@ -29,6 +29,15 @@ a { color: var(--brand); }
 .lang { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .lang button { border: 0; background: transparent; color: var(--ink); padding: 6px 10px; cursor: pointer; font: inherit; }
 .lang button.on { background: var(--brand); color: var(--brand-ink); }
+.top-actions { flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 900px) { .country .cname { display: none; } }
+@media (max-width: 560px) {
+  .tagline { display: none; }
+  .top-inner { flex-wrap: wrap; row-gap: 6px; }
+  .top-actions { width: 100%; justify-content: space-between; flex-wrap: nowrap; }
+  .lang button { padding: 6px 9px; }
+}
+.lang button { white-space: nowrap; }
 .icon-btn { border: 1px solid var(--line); background: transparent; border-radius: 8px; padding: 5px 9px; cursor: pointer; font-size: 16px; }
 
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 520px); gap: 20px; padding-top: 20px; padding-bottom: 20px; align-items: start; }

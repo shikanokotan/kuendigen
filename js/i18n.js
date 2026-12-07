@@ -1,4 +1,4 @@
-import { EN_STRINGS } from "./en.js?v=202612071133";
+import { EN_STRINGS } from "./en.js?v=202612071143";
 
 export const STRINGS = {
   zh: {
@@ -36,8 +36,8 @@ export const STRINGS = {
     sendTo: "收件人", gmail: "用 Gmail 网页版发送", outlook: "用 Outlook.com 发送", sharePdf: "📤 分享 PDF（可附到邮件）",
     needEmail: "没有找到这家公司的解约邮箱。请在上面“收件人”里填写邮箱（查看账单或合同确认邮件），或者下载 PDF 邮寄 / 使用在线解约页面。",
     fillEmail: "📧 填写收件邮箱后发送", pdfSign: "⬇️ 下载 PDF（打印 → 亲笔签名 → 寄出）",
-    redSend: "此合同不能用 Email 解约：下载 PDF，打印并亲笔签名后，用 Einwurf-Einschreiben 寄出或当面递交。",
-    amberSend: "可以先发 Email 留底，但更稳妥的做法是同时把签名信件用 Einwurf-Einschreiben 寄出。",
+    redSend: "此合同不能用 Email 解约：下载 PDF，打印并亲笔签名后，用挂号信寄出（德国用 Einwurf-Einschreiben）或当面递交。",
+    amberSend: "可以先发 Email 留底，但更稳妥的做法是同时把签名信件用挂号信寄出。",
     noMailSend: "这类合同不接受 Email：请使用官方在线表格，或下载 PDF 签名后邮寄。",
     signTitle: "电子签名（可选，仅用于 Textform）", signClear: "清除", signNote: "法定书面形式（租房、劳动合同）必须打印后用笔亲手签名——电子签名、扫描签名无效。",
     after: "寄出后", after1: "保存证据：邮件截图/发送记录、传真发送报告、挂号信凭条和投递记录。", after2: "2 周内未收到确认：在截止日前用另一种方式再发一次。", after3: "检查银行账户：合同结束后若仍被扣款，可在 8 周内退回 SEPA 扣款。",
@@ -87,8 +87,8 @@ export const STRINGS = {
     sendTo: "An", gmail: "Mit Gmail senden", outlook: "Mit Outlook.com senden", sharePdf: "📤 PDF teilen (als Mail-Anhang)",
     needEmail: "Für diesen Anbieter ist keine Kündigungs-E-Mail bekannt. Trage oben unter „Empfänger“ eine Adresse ein (siehe Rechnung/Vertragsbestätigung) oder nutze PDF per Post bzw. die Online-Kündigung.",
     fillEmail: "📧 Empfänger-E-Mail eintragen", pdfSign: "⬇️ PDF (drucken → unterschreiben → senden)",
-    redSend: "Keine Kündigung per E-Mail möglich: PDF herunterladen, ausdrucken, eigenhändig unterschreiben und per Einwurf-Einschreiben oder persönlich übergeben.",
-    amberSend: "Eine E-Mail ist als Vorab-Info möglich, sicherer ist zusätzlich der unterschriebene Brief per Einwurf-Einschreiben.",
+    redSend: "Keine Kündigung per E-Mail möglich: PDF herunterladen, ausdrucken, eigenhändig unterschreiben und per Einschreiben (in DE: Einwurf-Einschreiben) senden oder persönlich übergeben.",
+    amberSend: "Eine E-Mail ist als Vorab-Info möglich, sicherer ist zusätzlich der unterschriebene Brief per Einschreiben.",
     noMailSend: "E-Mail wird hier nicht akzeptiert: offizielles Online-Formular nutzen oder PDF unterschreiben und per Post senden.",
     signTitle: "Unterschrift zeichnen (optional, nur für Textform)", signClear: "Löschen", signNote: "Bei gesetzlicher Schriftform (Miete, Arbeit) ausdrucken und mit Stift unterschreiben – digitale/gescannte Unterschriften sind unwirksam.",
     after: "Nach dem Versand", after1: "Nachweise aufbewahren: gesendete E-Mail, Fax-Sendebericht, Einlieferungsbeleg und Sendungsverfolgung.", after2: "Nach 2 Wochen keine Bestätigung? Vor Fristende auf anderem Weg erneut senden.", after3: "Kontoauszüge prüfen: Unberechtigte SEPA-Lastschriften kannst du 8 Wochen lang zurückgeben.",
@@ -106,9 +106,39 @@ export const STRINGS = {
 };
 
 STRINGS.en = EN_STRINGS;
-STRINGS.zh.title = "Kündigungshelfer – 德国合同快速解约";
-STRINGS.de.title = "Kündigungshelfer – Verträge in Deutschland schnell kündigen";
-STRINGS.zh.germanLetter = "解约信使用德语，这是德国公司通用的做法。";
+
+// Austria / Switzerland additions
+Object.assign(STRINGS.zh, {
+  tagline: "德国 · 奥地利 · 瑞士合同快速解约：生成解约信 · 导出 PDF / Email · 查找解约地址 · 告诉你要不要寄挂号信",
+  country: "国家", t_wd_at: "撤回 Rücktritt（14天）",
+  ch_einschreiben: "挂号信（Einschreiben）", ch_apost: "A-Post Plus（可追踪平信）",
+  v_noletter: "无需写信：随住所注销自动结束", v_kvg: "签名信，须在11月30日前送达", v_utility: "向当地供应公司注销即可",
+  noLetterHint: "不需要寄解约信。下面的信件仅在你收到错误账单时使用。",
+  phoneOnly: "该商家只接受电话、聊天或门店解约，不接受信件/Email。请保存确认记录。",
+  kvgSend: "下载 PDF，亲笔签名，用挂号信或 A-Post Plus 寄出——必须在11月30日前送达保险公司。"
+});
+Object.assign(STRINGS.de, {
+  tagline: "Verträge in Deutschland, Österreich und der Schweiz schnell kündigen: Kündigungsschreiben · PDF / E-Mail · Kündigungsadresse finden · Einschreiben nötig oder nicht?",
+  country: "Land", t_wd_at: "Rücktritt (14 Tage)",
+  ch_einschreiben: "Einschreiben", ch_apost: "A-Post Plus (mit Sendungsverfolgung)",
+  v_noletter: "Kein Schreiben nötig – endet mit der Abmeldung", v_kvg: "Unterschriebener Brief, Eingang bis 30. November", v_utility: "Abmeldung beim lokalen Werk genügt",
+  noLetterHint: "Kein Kündigungsschreiben nötig. Das Schreiben unten nur verwenden, falls trotzdem eine Rechnung kommt.",
+  phoneOnly: "Dieser Anbieter akzeptiert nur Kündigung per Telefon, Chat oder im Shop – keine Briefe/E-Mails. Bestätigung aufbewahren.",
+  kvgSend: "PDF herunterladen, unterschreiben und per Einschreiben oder A-Post Plus senden – Eingang beim Versicherer bis 30. November."
+});
+Object.assign(STRINGS.en, {
+  tagline: "Cancel contracts in Germany, Austria and Switzerland: cancellation letter · PDF / e-mail · find the address · do you need registered mail?",
+  title: "Kündigungshelfer – cancel contracts in Germany, Austria & Switzerland",
+  country: "Country", t_wd_at: "Withdrawal / Rücktritt (14 days)",
+  ch_einschreiben: "Registered mail (Einschreiben)", ch_apost: "A-Post Plus (tracked letter)",
+  v_noletter: "No letter needed – ends when you deregister", v_kvg: "Signed letter, must arrive by 30 November", v_utility: "Just deregister with the local utility",
+  noLetterHint: "No cancellation letter needed. Use the letter below only if you still get a bill.",
+  phoneOnly: "This provider only accepts cancellation by phone, chat or in a shop – no letters or e-mails. Keep the confirmation.",
+  kvgSend: "Download the PDF, sign it and send it by registered mail or A-Post Plus – it must reach the insurer by 30 November."
+});
+STRINGS.zh.title = "Kündigungshelfer – 德国 · 奥地利 · 瑞士合同快速解约";
+STRINGS.de.title = "Kündigungshelfer – Verträge in DE, AT und CH schnell kündigen";
+STRINGS.zh.germanLetter = "解约信使用德语，这是德国、奥地利和瑞士德语区公司通用的做法。";
 STRINGS.de.germanLetter = "";
 
 const LANGS = ["zh", "de", "en"];

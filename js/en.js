@@ -1,6 +1,6 @@
 // English translation of the UI and of the built-in data.
 // Letters stay in German: German companies expect a German cancellation letter.
-import { CATEGORIES, REASONS, PROVIDERS } from "./data.js?v=202612071133";
+import { CATEGORIES, REASONS, PROVIDERS } from "./data.js?v=202612071143";
 
 export const EN_STRINGS = {
   title: "Kündigungshelfer – cancel German contracts fast",
@@ -38,8 +38,8 @@ export const EN_STRINGS = {
   sendTo: "To", gmail: "Send with Gmail", outlook: "Send with Outlook.com", sharePdf: "📤 Share PDF (as mail attachment)",
   needEmail: "No cancellation e-mail is known for this provider. Enter one under “Recipient” above (see your invoice or contract confirmation), or send the PDF by post / use the online cancellation page.",
   fillEmail: "📧 Enter recipient e-mail first", pdfSign: "⬇️ PDF (print → sign → send)",
-  redSend: "You cannot cancel this by e-mail: download the PDF, print it, sign it by hand and send it by Einwurf-Einschreiben or hand it over in person.",
-  amberSend: "An e-mail is fine as an advance notice, but it is safer to also send the signed letter by Einwurf-Einschreiben.",
+  redSend: "You cannot cancel this by e-mail: download the PDF, print it, sign it by hand and send it by registered mail (in Germany: Einwurf-Einschreiben) or hand it over in person.",
+  amberSend: "An e-mail is fine as an advance notice, but it is safer to also send the signed letter by registered mail.",
   noMailSend: "E-mail is not accepted here: use the official online form or sign the PDF and send it by post.",
   signTitle: "Draw signature (optional, text-form only)", signClear: "Clear", signNote: "Where written form is required by law (rent, employment), print and sign with a pen – digital or scanned signatures are invalid.",
   after: "After sending", after1: "Keep proof: sent e-mail, fax transmission report, postal receipt and tracking.", after2: "No confirmation after 2 weeks? Send again by another channel before the deadline.", after3: "Check your bank statements: unauthorised SEPA direct debits can be reversed for 8 weeks.",
@@ -53,7 +53,7 @@ export const EN_STRINGS = {
   customerNo: "Customer number", contractNo: "Contract number", phoneNo: "Phone number", meterNo: "Meter number", memberNo: "Membership number", policyNo: "Policy number",
   plate: "Licence plate", iban: "IBAN", beitragsNo: "Contribution number (Beitragsnummer)", personnelNo: "Personnel number", cardNo: "Card number", accountEmail: "Account e-mail",
   subjectOverride: "Contract name (optional, e.g. “Tarif MagentaMobil M”)", onlineOnly: "This service can only be cancelled online – no letter needed.", goCancel: "Go to cancellation page →",
-  germanLetter: "The letter is written in German, as German companies expect."
+  germanLetter: "The letter is written in German, as companies in Germany, Austria and German-speaking Switzerland expect."
 };
 
 const CAT_EN = {
@@ -125,7 +125,16 @@ export const EN_RULES = {
   "Stillschweigend verlängert → jederzeit mit max. 1 Monat Frist (§309 Nr. 9 BGB / §56 TKG)": "Tacitly renewed → any time with at most 1 month’s notice (§309 Nr. 9 BGB / §56 TKG)",
   "Verlängerung um Laufzeitperiode": "Renewed for another term",
   "Altvertrag (vor 01.03.2022): Verlängerung um bis zu 12 Monate": "Old contract (before 1 Mar 2022): renewed for up to 12 months",
-  "Unbefristet: heute + Kündigungsfrist": "Open-ended: today + notice period"
+  "Unbefristet: heute + Kündigungsfrist": "Open-ended: today + notice period",
+  "Monatlich kündbar laut Vertrag": "Cancellable monthly per contract",
+  "Art. 266c OR: 3 Monate auf ortsüblichen Termin (Annahme: Monatsende ausser Dezember)": "Art. 266c OR: 3 months to a local termination date (assumed: any month end except December)",
+  "Art. 335b OR: Probezeit 7 Tage": "Art. 335b OR: probation, 7 days",
+  "Art. 335c OR: 1–3 Monate (je nach Dienstjahr) auf Monatsende": "Art. 335c OR: 1–3 months (by years of service) to month end",
+  "KVG: Eingang bis 30.11. → Wechsel auf 31.12. (mit ordentlicher Franchise auch Eingang bis 31.03. → 30.06.)": "KVG: arrival by 30 Nov → switch on 31 Dec (with ordinary deductible also arrival by 31 Mar → 30 Jun)",
+  "Abmeldung beim lokalen Werk auf das Auszugsdatum": "Deregister with the local utility for your move-out date",
+  "Vertrag / §1116 ABGB: Frist zum Monatsletzten (befristet nach 1 Jahr: 3 Monate, §29 MRG)": "Contract / §1116 ABGB: notice to month end (fixed-term after 1 year: 3 months, §29 MRG)",
+  "Probezeit: jederzeit ohne Frist": "Probation: any time, no notice",
+  "§20 AngG / §1159 ABGB: 1 Monat zum Monatsletzten": "§20 AngG / §1159 ABGB: 1 month to month end"
 };
 
 // Attach English text to the shared data objects (read through L()).

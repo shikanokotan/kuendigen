@@ -1,16 +1,23 @@
-import { CATEGORIES, REASONS, PROVIDERS } from "./data.js?v=202612071133";
-import { t, L, getLang, setLang } from "./i18n.js?v=202612071133";
-import { EN_RULES } from "./en.js?v=202612071133";
-import { computeDeadline, verdict, parseDate, toISO, fmtDE, today, daysBetween, addDays } from "./rules.js?v=202612071133";
-import { buildLetter } from "./letter.js?v=202612071133";
-import { makePdf, makePlainPdf } from "./pdf.js?v=202612071133";
-import { searchLocal, searchLinks, wikidataLookup, proxyScrape, proxyWebSearch } from "./search.js?v=202612071133";
+import { REASONS } from "./data.js?v=202612071143";
+import { COUNTRIES, catsFor } from "./countries.js?v=202612071143";
+import { t, L, getLang, setLang } from "./i18n.js?v=202612071143";
+import { EN_RULES } from "./en.js?v=202612071143";
+import { computeDeadline, verdict, parseDate, toISO, fmtDE, today, daysBetween, addDays } from "./rules.js?v=202612071143";
+import { buildLetter } from "./letter.js?v=202612071143";
+import { makePdf, makePlainPdf } from "./pdf.js?v=202612071143";
+import { searchLocal, searchLinks, wikidataLookup, proxyScrape, proxyWebSearch, providerById } from "./search.js?v=202612071143";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
+const urlCountry = new URLSearchParams(location.search).get("country");
+const navLang = (navigator.language || "").toLowerCase();
+let initialCountry = COUNTRIES[urlCountry] ? urlCountry : localStorage.getItem("kh_country") || (navLang.endsWith("-at") ? "at" : navLang.endsWith("-ch") ? "ch" : "de");
+if (!COUNTRIES[initialCountry]) initialCountry = "de";
+
 const state = {
-  cat: CATEGORIES[0],
+  country: initialCountry,
+  cat: null,
   provider: null,
   edited: false,
   letter: null,
@@ -27,13 +34,18 @@ function applyI18n() {
   document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
   $("providerSearch").placeholder = t("searchPh");
   document.querySelectorAll("[data-lang]").forEach((b) => b.classList.toggle("on", b.dataset.lang === getLang()));
+  document.querySelectorAll("[data-country]").forEach((b) => {
+    b.classList.toggle("on", b.dataset.country === state.country);
+    b.title = L(COUNTRIES[b.dataset.country].name);
+    b.querySelector(".cname").textContent = L(COUNTRIES[b.dataset.country].name);
+  });
   $("germanLetter").textContent = t("germanLetter");
   $("germanLetter").hidden = !t("germanLetter");
 }
 
 // ---------- Step 1: categories ----------
 function renderCats() {
-  $("catGrid").innerHTML = CATEGORIES.map((c) => `
+  $("catGrid").innerHTML = catsFor(state.country).map((c) => `
     <button type="button" class="cat ${c.id === state.cat.id ? "on" : ""}" data-cat="${c.id}">
       <span class="ic">${c.icon}</span><span>${esc(L(c.name))}</span>${c.form === "schrift" ? '<span class="lock" title="Schriftform">✍️</span>' : ""}
     </button>`).join("");
@@ -43,7 +55,9 @@ function renderCats() {
 }
 
 function selectCat(id) {
-  state.cat = CATEGORIES.find((c) => c.id === id);
+  const cats = catsFor(state.country);
+  state.cat = cats.find((c) => c.id === id) || cats[0];
+  id = state.cat.id;
   if (state.provider && !state.provider.cats.includes(id)) clearProvider();
   renderCats();
   renderContractFields();
@@ -58,7 +72,7 @@ function selectCat(id) {
 // ---------- Step 2: provider ----------
 function renderSuggestions() {
   const q = $("providerSearch").value.trim();
-  const list = searchLocal(q, state.cat.id).filter((p) => q || p.cats.includes(state.cat.id)).slice(0, 12);
+  const list = searchLocal(q, state.cat.id, state.country).filter((p) => q || p.cats.includes(state.cat.id)).slice(0, 12);
   const box = $("suggestions");
   if (q && !list.length) { box.innerHTML = `<span class="muted small">${esc(t("noLocal"))}</span>`; return; }
   box.innerHTML = list.map((p) => `<button type="button" class="chip ${state.provider?.id === p.id ? "on" : ""}" data-pid="${p.id}">${esc(p.name)}</button>`).join("");
@@ -125,7 +139,7 @@ async function onlineSearch() {
   box.innerHTML = `
     <h4>🌍 ${esc(t("m_wikidata"))}</h4><div id="orWiki"><span class="spinner"></span>${esc(t("searching"))}</div>
     <h4>🕸️ ${esc(t("m_proxy"))}</h4><div id="orProxy" class="small">${s.proxy ? `<span class="spinner"></span>${esc(t("searching"))}` : esc(t("noProxy"))}</div>
-    <h4>🔗 ${esc(t("m_links"))}</h4><div class="suggestions">${searchLinks(name).map((l) => `<a class="chip" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join("")}</div>`;
+    <h4>🔗 ${esc(t("m_links"))}</h4><div class="suggestions">${searchLinks(name, state.country).map((l) => `<a class="chip" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join("")}</div>`;
   const btn = $("onlineSearch"); btn.disabled = true;
 
   const wikiP = wikidataLookup(name).then((res) => {
@@ -215,10 +229,14 @@ function renderContractFields() {
   // type options availability
   const seg = $("typeSeg");
   const special = ["miete", "arbeit", "rundfunk", "krankenkasse", "verein", "bank"].includes(c.id);
-  seg.style.display = c.id === "rundfunk" ? "none" : "";
-  seg.querySelector('[value="widerruf"]').parentElement.style.display = special ? "none" : "";
+  const noWiderruf = special || state.country === "ch"; // CH has no general 14-day withdrawal right
+  const noLetterCat = c.form === "noletter" || c.form === "ch_utility";
+  seg.style.display = c.id === "rundfunk" || noLetterCat ? "none" : "";
+  seg.querySelector('[value="widerruf"]').parentElement.style.display = noWiderruf ? "none" : "";
+  seg.querySelector('[value="widerruf"]').parentElement.querySelector("span").textContent = t(state.country === "at" ? "t_wd_at" : "t_wd");
   seg.querySelector('[value="ausserordentlich"]').parentElement.style.display = ["miete", "arbeit", "bank", "verein"].includes(c.id) ? "none" : "";
-  if (special && getType() !== "ordentlich" && c.id !== "krankenkasse") seg.querySelector('[value="ordentlich"]').checked = true;
+  const resetType = noLetterCat || (noWiderruf && getType() === "widerruf") || (special && getType() !== "ordentlich" && c.id !== "krankenkasse");
+  if (resetType) seg.querySelector('[value="ordentlich"]').checked = true;
 }
 
 function getType() { return document.querySelector('input[name="ctype"]:checked')?.value || "ordentlich"; }
@@ -264,10 +282,12 @@ function initCalc() {
   $("cNotice").value = c.notice.value;
   $("cUnit").value = c.notice.unit;
   $("cRenew").value = c.renewal;
-  $("grundWrap").style.display = ["strom", "gas"].includes(c.id) ? "" : "none";
+  const cc = state.country;
+  $("grundWrap").style.display = cc === "de" && ["strom", "gas"].includes(c.id) ? "" : "none";
   $("probeWrap").style.display = c.id === "arbeit" ? "" : "none";
-  const hide = ["miete", "krankenkasse", "rundfunk"].includes(c.id);
-  ["cStart", "cMin", "cRenew"].forEach((id) => { $(id).closest("label").style.display = hide || c.id === "arbeit" || c.id === "bank" ? "none" : ""; });
+  const hideList = { de: ["miete", "krankenkasse", "rundfunk"], at: ["rundfunk"], ch: ["krankenkasse", "strom", "gas", "rundfunk"] }[cc];
+  const hide = hideList.includes(c.id);
+  ["cStart", "cMin", "cRenew"].forEach((id) => { $(id).closest("label").style.display = hide || ["arbeit", "bank", "miete"].includes(c.id) ? "none" : ""; });
   $("cNotice").closest("label").style.display = hide ? "none" : "";
   $("endDate").value = "";
   state.endManual = false;
@@ -278,6 +298,8 @@ function calc() {
   if (c.id === "rundfunk") { $("calcOut").innerHTML = ""; return null; }
   const d = computeDeadline({
     catId: c.id,
+    country: state.country,
+    renewalMonths: c.renewalMonths,
     start: parseDate($("cStart").value),
     minTerm: $("cMin").value,
     notice: { value: Number($("cNotice").value || 0), unit: $("cUnit").value },
@@ -307,6 +329,7 @@ function collect() {
   v.opts = Object.fromEntries(Object.entries(state.values.opts || {}).filter(([k]) => allowed.includes(k)));
   if (!allowed.includes("confirm")) v.opts.confirm = false;
   v.endDate = $("endDate").value;
+  v.country = state.country;
   v.providerName = state.provider && !["miete", "arbeit"].includes(state.cat.id) ? state.provider.name : ($("providerSearch").value.trim() || "");
   return v;
 }
@@ -315,15 +338,15 @@ function renderVerdict(d) {
   const prov = state.provider ? { ...state.provider, email: $("recEmail").value || state.provider.email, cancelUrl: $("recUrl").value || state.provider.cancelUrl }
     : { email: $("recEmail").value, cancelUrl: $("recUrl").value };
   const start = parseDate($("cStart").value);
-  const v = verdict({ cat: state.cat, provider: prov, start, daysLeft: d ? d.daysLeft : null, type: getType() });
+  const v = verdict({ cat: state.cat, provider: prov, start, daysLeft: d ? d.daysLeft : null, type: getType(), country: state.country });
   const icon = { red: "✍️", amber: "⚠️", green: "✅" }[v.level];
-  const titleKey = v.key === "gkv" ? "v_gkv" : v.key === "rundfunk" ? "v_rundfunk" : "v_" + v.level;
+  const titleKey = v.titleKey ? v.titleKey : v.key === "gkv" ? "v_gkv" : v.key === "rundfunk" ? "v_rundfunk" : "v_" + v.level;
   const ch = v.channels.map((c) => `<span>${esc(t("ch_" + c.id))}</span><span class="st ${c.status}">${esc(t("st_" + c.status))}</span>`).join("");
   $("verdict").innerHTML = `
     <div class="verdict ${v.level}">
       <div class="title">${icon} ${esc(t(titleKey))}</div>
       <ul>${v.points.map((p) => `<li>${esc(L(p))}</li>`).join("")}</ul>
-      <div class="channels">${ch}</div>
+      ${ch ? `<div class="channels">${ch}</div>` : ""}
     </div>`;
   state.verdict = v;
 }
@@ -332,10 +355,10 @@ function renderOnlineOnly() {
   const p = state.provider;
   const url = $("recUrl").value || p?.cancelUrl;
   if (p?.onlineOnly) {
-    $("onlineOnlyBox").innerHTML = `<div class="online-only">🖱️ ${esc(t("onlineOnly"))}<div class="row"><a class="btn" href="${esc(url)}" target="_blank" rel="noopener">${esc(t("goCancel"))}</a></div></div>`;
+    $("onlineOnlyBox").innerHTML = `<div class="online-only">${p.phoneOnly ? "📞 " + esc(t("phoneOnly")) : "🖱️ " + esc(t("onlineOnly"))}<div class="row"><a class="btn" href="${esc(url)}" target="_blank" rel="noopener">${esc(t("goCancel"))}</a></div></div>`;
   } else if (url && state.verdict?.level !== "red" && state.cat.id !== "rundfunk") {
     $("onlineOnlyBox").innerHTML = `<div class="row" style="margin-bottom:10px"><a class="btn secondary" href="${esc(url)}" target="_blank" rel="noopener">🔗 ${esc(t("goCancel"))}</a></div>`;
-  } else if (url && state.cat.id === "rundfunk") {
+  } else if (url && state.cat.id === "rundfunk" && state.country === "de") {
     $("onlineOnlyBox").innerHTML = `<div class="row" style="margin-bottom:10px"><a class="btn secondary" href="${esc(url)}" target="_blank" rel="noopener">🔗 rundfunkbeitrag.de</a></div>`;
   } else $("onlineOnlyBox").innerHTML = "";
 }
@@ -407,7 +430,9 @@ function renderSend() {
   const ok = mailOk();
   const { to, subject, body } = mailParts();
   let msg = "";
-  if (v.level === "red") msg = t("redSend");
+  if (v.noLetter) msg = t("noLetterHint");
+  else if (v.key === "ch_kvg") msg = t("kvgSend");
+  else if (v.level === "red") msg = t("redSend");
   else if (state.provider?.onlineOnly) msg = "";
   else if (!ok) msg = t("noMailSend");
   else if (!to) msg = t("needEmail");
@@ -505,8 +530,9 @@ function wire() {
   document.querySelectorAll("[data-lang]").forEach((b) => b.onclick = () => { setLang(b.dataset.lang); applyI18n(); renderAllDynamic(); });
   $("catGrid").onclick = (e) => { const b = e.target.closest("[data-cat]"); if (b) selectCat(b.dataset.cat); };
   $("providerSearch").addEventListener("input", () => { renderSuggestions(); update(); });
-  $("providerSearch").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); const first = searchLocal(e.target.value, state.cat.id)[0]; first ? selectProvider(first) : onlineSearch(); } });
-  $("suggestions").onclick = (e) => { const b = e.target.closest("[data-pid]"); if (b) selectProvider(PROVIDERS.find((p) => p.id === b.dataset.pid)); };
+  $("providerSearch").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); const first = searchLocal(e.target.value, state.cat.id, state.country)[0]; first ? selectProvider(first) : onlineSearch(); } });
+  $("suggestions").onclick = (e) => { const b = e.target.closest("[data-pid]"); if (b) selectProvider(providerById(b.dataset.pid)); };
+  document.querySelectorAll("[data-country]").forEach((b) => b.onclick = () => selectCountry(b.dataset.country));
   $("onlineSearch").onclick = onlineSearch;
   $("onlineResults").addEventListener("click", (e) => { const b = e.target.closest("[data-fill]"); if (b) fillFromChip(b.dataset.fill, b.dataset.val); });
 
@@ -538,6 +564,17 @@ function wire() {
     const px = $("setProxy").value.trim();
     if (px) localStorage.setItem("kh_proxy", px); else localStorage.removeItem("kh_proxy");
   });
+}
+
+function selectCountry(cc) {
+  if (!COUNTRIES[cc] || cc === state.country) return;
+  state.country = cc;
+  localStorage.setItem("kh_country", cc);
+  const u = new URL(location.href); u.searchParams.set("country", cc); history.replaceState(null, "", u);
+  clearProvider();
+  $("onlineResults").hidden = true;
+  applyI18n();
+  selectCat(state.cat.id);
 }
 
 function renderAllDynamic() {

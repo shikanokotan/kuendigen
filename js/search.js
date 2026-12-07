@@ -4,14 +4,19 @@
 //  3. optional CORS proxy (your own Cloudflare Worker): web search + scrape Impressum/Kontakt/Kündigung pages
 //  4. always: prepared search links
 // No API key is needed for any of this.
-import { PROVIDERS } from "./data.js?v=202612071133";
+import { PROVIDERS } from "./data.js?v=202612071143";
+import { PROVIDERS_DACH } from "./countries.js?v=202612071143";
+
+const ALL = [...PROVIDERS.map((p) => ({ ...p, country: p.country || "de" })), ...PROVIDERS_DACH];
+export const providerById = (id) => ALL.find((p) => p.id === id);
 
 const norm = (s) => (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9&+]/g, "");
 
-export function searchLocal(q, catId) {
+export function searchLocal(q, catId, country = "de") {
   const n = norm(q);
-  if (!n) return PROVIDERS.filter((p) => !catId || p.cats.includes(catId));
-  return PROVIDERS
+  const pool = ALL.filter((p) => p.country === country);
+  if (!n) return pool.filter((p) => !catId || p.cats.includes(catId));
+  return pool
     .map((p) => {
       const names = [p.name, ...(p.aliases || [])].map(norm);
       let score = 0;
@@ -24,12 +29,13 @@ export function searchLocal(q, catId) {
     .map((x) => x.p);
 }
 
-export function searchLinks(name) {
+export function searchLinks(name, country = "de") {
+  const where = { de: "", at: " Österreich", ch: " Schweiz" }[country] || "";
   const q = (s) => encodeURIComponent(s);
   return [
-    { label: "Google: Kündigungsadresse", url: `https://www.google.com/search?q=${q(`"${name}" Kündigung Adresse`)}` },
-    { label: "Google: Kündigung E-Mail / Fax", url: `https://www.google.com/search?q=${q(`"${name}" kündigen E-Mail Fax`)}` },
-    { label: "Google: Impressum", url: `https://www.google.com/search?q=${q(`"${name}" Impressum`)}` },
+    { label: "Google: Kündigungsadresse", url: `https://www.google.com/search?q=${q(`"${name}" Kündigung Adresse${where}`)}` },
+    { label: "Google: Kündigung E-Mail / Fax", url: `https://www.google.com/search?q=${q(`"${name}" kündigen E-Mail Fax${where}`)}` },
+    { label: "Google: Impressum", url: `https://www.google.com/search?q=${q(`"${name}" Impressum${where}`)}` },
     { label: "DuckDuckGo: Kündigungsbutton", url: `https://duckduckgo.com/?q=${q(`${name} "Verträge hier kündigen"`)}` }
   ];
 }
@@ -73,8 +79,8 @@ export async function proxyWebSearch(proxy, query) {
 
 const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 const FAX_RE = /(?:telefax|fax)\s*[:.]?\s*(\+?[0-9][0-9 ()\/-]{6,22}[0-9])/gi;
-const ADDR_RE = /([A-ZÄÖÜ][A-Za-zÄÖÜäöüß.\- ]{2,40}(?:straße|strasse|str\.|weg|platz|allee|ring|gasse|damm|ufer|chaussee|park|hof|markt)\s*\d+\s?[a-z]?(?:\s?[-–]\s?\d+)?)\s*[,\n·|]?\s*(?:D-)?(\d{5})\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß.\- ]{1,40})/g;
-const POBOX_RE = /(Postfach\s+[0-9 ]{3,12})\s*[,\n·|]?\s*(?:D-)?(\d{5})\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß.\- ]{1,40})/g;
+const ADDR_RE = /([A-ZÄÖÜ][A-Za-zÄÖÜäöüß.\- ]{2,40}(?:straße|strasse|str\.|weg|platz|allee|ring|gasse|damm|ufer|chaussee|park|hof|markt)\s*\d+\s?[a-z]?(?:\s?[-–]\s?\d+)?)\s*[,\n·|]?\s*(?:D-|A-|CH-)?(\d{4,5})\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß.\- ]{1,40})/g;
+const POBOX_RE = /(Postfach\s+[0-9 ]{3,12})\s*[,\n·|]?\s*(?:D-|A-|CH-)?(\d{4,5})\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß.\- ]{1,40})/g;
 
 export function extractContacts(html, pageUrl) {
   // Detached documents have no innerText layout, so keep line structure explicitly.
