@@ -12,7 +12,7 @@
 //   "noletter"   no letter needed at all (ORF-Beitrag, Serafe)
 //   "schrift"    signed paper original required (rent)
 //   "satzung"    club statutes decide
-import { CATEGORIES } from "./data.js?v=202612071143";
+import { CATEGORIES } from "./data.js?v=202612071501";
 
 export const COUNTRIES = {
   de: { flag: "🇩🇪", name: { zh: "德国", de: "Deutschland", en: "Germany" } },

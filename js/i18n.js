@@ -1,4 +1,11 @@
-import { EN_STRINGS } from "./en.js?v=202612071143";
+import { EN_STRINGS } from "./en.js?v=202612071501";
+
+// localStorage can throw (blocked storage, private mode) – never let that stop the app.
+export const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } },
+  del(k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } }
+};
 
 export const STRINGS = {
   zh: {
@@ -34,6 +41,8 @@ export const STRINGS = {
     preview: "解约信预览（可直接编辑）", pdf: "⬇️ 下载 PDF", mail: "📧 发送 Email", copy: "📋 复制全文", print: "🖨️ 打印", ics: "📅 添加提醒",
     copied: "已复制！", mailNote: "点“发送 Email”会打开你的邮箱，收件人、主题和完整解约信已经填好，检查后点发送即可。邮件正文本身就是有效的解约声明，不需要附件。",
     sendTo: "收件人", gmail: "用 Gmail 网页版发送", outlook: "用 Outlook.com 发送", sharePdf: "📤 分享 PDF（可附到邮件）",
+    mailLong: "解约信太长，邮件程序可能截断：全文已复制到剪贴板，请在邮件正文中粘贴（Ctrl/⌘+V）。", mailLongCopy: "解约信太长：请先点“复制全文”，再粘贴到邮件正文。",
+    pdfLib: "PDF 组件未加载（离线？），请刷新页面。", needName: "请先在“你的信息”里填写姓名——没有署名的解约无效。", pdfChars: "PDF 标准字体不支持中文/表情等字符，已替换为“?”。请用拉丁字母填写姓名和地址。",
     needEmail: "没有找到这家公司的解约邮箱。请在上面“收件人”里填写邮箱（查看账单或合同确认邮件），或者下载 PDF 邮寄 / 使用在线解约页面。",
     fillEmail: "📧 填写收件邮箱后发送", pdfSign: "⬇️ 下载 PDF（打印 → 亲笔签名 → 寄出）",
     redSend: "此合同不能用 Email 解约：下载 PDF，打印并亲笔签名后，用挂号信寄出（德国用 Einwurf-Einschreiben）或当面递交。",
@@ -85,6 +94,8 @@ export const STRINGS = {
     preview: "Vorschau (direkt bearbeitbar)", pdf: "⬇️ PDF herunterladen", mail: "📧 E-Mail senden", copy: "📋 Text kopieren", print: "🖨️ Drucken", ics: "📅 Erinnerung",
     copied: "Kopiert!", mailNote: "„E-Mail senden“ öffnet dein Mailprogramm mit Empfänger, Betreff und vollständigem Kündigungstext – prüfen und abschicken. Die E-Mail selbst ist die Kündigung, ein Anhang ist nicht nötig.",
     sendTo: "An", gmail: "Mit Gmail senden", outlook: "Mit Outlook.com senden", sharePdf: "📤 PDF teilen (als Mail-Anhang)",
+    mailLong: "Der Text ist für einen Mail-Link zu lang: Er wurde in die Zwischenablage kopiert – bitte in die E-Mail einfügen (Strg/⌘+V).", mailLongCopy: "Der Text ist zu lang: bitte erst „Text kopieren“ und dann in die E-Mail einfügen.",
+    pdfLib: "PDF-Bibliothek nicht geladen (offline?) – bitte Seite neu laden.", needName: "Bitte zuerst deinen Namen unter „Deine Daten“ eintragen – eine Kündigung ohne Namen ist unwirksam.", pdfChars: "Die PDF-Schrift unterstützt keine chinesischen Zeichen/Emojis – sie wurden durch „?“ ersetzt. Bitte Namen und Adresse in lateinischer Schrift eingeben.",
     needEmail: "Für diesen Anbieter ist keine Kündigungs-E-Mail bekannt. Trage oben unter „Empfänger“ eine Adresse ein (siehe Rechnung/Vertragsbestätigung) oder nutze PDF per Post bzw. die Online-Kündigung.",
     fillEmail: "📧 Empfänger-E-Mail eintragen", pdfSign: "⬇️ PDF (drucken → unterschreiben → senden)",
     redSend: "Keine Kündigung per E-Mail möglich: PDF herunterladen, ausdrucken, eigenhändig unterschreiben und per Einschreiben (in DE: Einwurf-Einschreiben) senden oder persönlich übergeben.",
@@ -145,15 +156,15 @@ const LANGS = ["zh", "de", "en"];
 const urlLang = new URLSearchParams(location.search).get("lang");
 const nav = (navigator.language || "").toLowerCase();
 let lang = LANGS.includes(urlLang) ? urlLang
-  : localStorage.getItem("kh_lang") || (nav.startsWith("zh") ? "zh" : nav.startsWith("de") ? "de" : "en");
+  : store.get("kh_lang") || (nav.startsWith("zh") ? "zh" : nav.startsWith("de") ? "de" : "en");
 if (!LANGS.includes(lang)) lang = "en";
 export const getLang = () => lang;
 export function setLang(l) {
   lang = LANGS.includes(l) ? l : "en";
-  localStorage.setItem("kh_lang", lang);
+  store.set("kh_lang", lang);
   document.documentElement.lang = { zh: "zh-CN", de: "de", en: "en" }[lang];
   document.title = STRINGS[lang].title;
 }
 const fallback = () => (lang === "zh" ? STRINGS.zh : STRINGS.de);
 export const t = (k) => STRINGS[lang][k] ?? fallback()[k] ?? k;
-export const L = (obj) => (obj ? obj[lang] ?? (lang === "en" ? obj.de : obj.zh) ?? obj.de : "");
+export const L = (obj) => (obj ? obj[lang] ?? obj.de ?? obj.zh ?? "" : "");

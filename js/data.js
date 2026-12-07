@@ -275,7 +275,7 @@ export const REASONS = {
   },
   tod: {
     zh: "合同人去世（继承人解约）", de: "Todesfall (Kündigung durch Erben)",
-    text: "Der Vertragsinhaber ist am {reasonDate} verstorben. Als Erbe/Erbin kündige ich den Vertrag außerordentlich. Eine Kopie der Sterbeurkunde liegt bei."
+    text: "Der Vertragsinhaber ist am {reasonDate} verstorben. Als Erbe/Erbin bin ich zur Kündigung berechtigt. Eine Kopie der Sterbeurkunde liegt bei."
   },
   rf_ausland: {
     zh: "搬离德国", de: "Wegzug ins Ausland",

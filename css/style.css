@@ -41,7 +41,7 @@ a { color: var(--brand); }
 .icon-btn { border: 1px solid var(--line); background: transparent; border-radius: 8px; padding: 5px 9px; cursor: pointer; font-size: 16px; }
 
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 520px); gap: 20px; padding-top: 20px; padding-bottom: 20px; align-items: start; }
-@media (max-width: 980px) { .layout { grid-template-columns: 1fr; } .sticky { position: static !important; } }
+@media (max-width: 980px) { .layout { grid-template-columns: 1fr; } .sticky { position: static !important; max-height: none !important; overflow: visible !important; } }
 .col-result { align-self: stretch; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 18px; margin-bottom: 16px; }
 .sticky { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow: auto; }

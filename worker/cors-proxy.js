@@ -14,7 +14,10 @@ const ALLOWED_ORIGINS = [
   "http://127.0.0.1:8765"
 ];
 const MAX_BYTES = 2 * 1024 * 1024;
-const PRIVATE_HOST = /^(localhost|0\.0\.0\.0|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1\]?$|\[?f[cd][0-9a-f]{2}:)/i;
+// Private/special hosts. All IPv6 literals are refused (the sites we read are reachable by name).
+const PRIVATE_HOST = /^(localhost|.*\.localhost|.*\.local|.*\.internal|0\.|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|198\.1[89]\.|22[4-9]\.|2[3-5]\d\.|\[)/i;
+const MAX_HOPS = 5;
+const badUrl = (u) => !/^https?:$/.test(u.protocol) || PRIVATE_HOST.test(u.hostname.replace(/\.$/, ""));
 
 export default {
   async fetch(request) {
@@ -33,30 +36,47 @@ export default {
     const target = new URL(request.url).searchParams.get("url");
     let url;
     try { url = new URL(target); } catch { return new Response("Bad url", { status: 400, headers: cors }); }
-    if (!/^https?:$/.test(url.protocol)) return new Response("Bad protocol", { status: 400, headers: cors });
-    if (PRIVATE_HOST.test(url.hostname)) return new Response("Forbidden host", { status: 403, headers: cors });
+    if (badUrl(url)) return new Response("Forbidden url", { status: 403, headers: cors });
 
+    // Follow redirects by hand so every hop is checked against the private-host list.
     let upstream;
-    try {
-      upstream = await fetch(url.toString(), {
-        headers: {
-          "User-Agent": "Mozilla/5.0 (compatible; Kuendigungshelfer/1.0; +https://shikanokotan.github.io/kuendigen/)",
-          "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5",
-          "Accept-Language": "de-DE,de;q=0.9"
-        },
-        redirect: "follow",
-        cf: { cacheTtl: 3600, cacheEverything: true }
-      });
-    } catch (e) {
-      return new Response("Upstream error", { status: 502, headers: cors });
+    for (let hop = 0; ; hop++) {
+      try {
+        upstream = await fetch(url.toString(), {
+          headers: {
+            "User-Agent": "Mozilla/5.0 (compatible; Kuendigungshelfer/1.0; +https://shikanokotan.github.io/kuendigen/)",
+            "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5",
+            "Accept-Language": "de-DE,de;q=0.9"
+          },
+          redirect: "manual",
+          cf: { cacheTtl: 3600, cacheEverything: true }
+        });
+      } catch (e) {
+        return new Response("Upstream error", { status: 502, headers: cors });
+      }
+      const loc = upstream.status >= 300 && upstream.status < 400 && upstream.headers.get("Location");
+      if (!loc) break;
+      if (hop >= MAX_HOPS) return new Response("Too many redirects", { status: 508, headers: cors });
+      try { url = new URL(loc, url); } catch { return new Response("Bad redirect", { status: 502, headers: cors }); }
+      if (badUrl(url)) return new Response("Forbidden redirect", { status: 403, headers: cors });
     }
     const type = upstream.headers.get("Content-Type") || "";
     if (!/text\/|html|xml/.test(type)) return new Response("Unsupported content type", { status: 415, headers: cors });
 
     const len = Number(upstream.headers.get("Content-Length") || 0);
     if (len > MAX_BYTES) return new Response("Too large", { status: 413, headers: cors });
-    const buf = await upstream.arrayBuffer();
-    if (buf.byteLength > MAX_BYTES) return new Response("Too large", { status: 413, headers: cors });
+    // Count bytes while streaming: chunked/compressed bodies have no reliable Content-Length.
+    const chunks = []; let size = 0;
+    const reader = upstream.body ? upstream.body.getReader() : null;
+    while (reader) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_BYTES) { await reader.cancel(); return new Response("Too large", { status: 413, headers: cors }); }
+      chunks.push(value);
+    }
+    const buf = new Uint8Array(size); let off = 0;
+    for (const c of chunks) { buf.set(c, off); off += c.byteLength; }
     return new Response(buf, {
       status: upstream.status,
       headers: { ...cors, "Content-Type": type, "Cache-Control": "public, max-age=3600" }

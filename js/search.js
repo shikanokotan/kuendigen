@@ -4,8 +4,8 @@
 //  3. optional CORS proxy (your own Cloudflare Worker): web search + scrape Impressum/Kontakt/Kündigung pages
 //  4. always: prepared search links
 // No API key is needed for any of this.
-import { PROVIDERS } from "./data.js?v=202612071143";
-import { PROVIDERS_DACH } from "./countries.js?v=202612071143";
+import { PROVIDERS } from "./data.js?v=202612071501";
+import { PROVIDERS_DACH } from "./countries.js?v=202612071501";
 
 const ALL = [...PROVIDERS.map((p) => ({ ...p, country: p.country || "de" })), ...PROVIDERS_DACH];
 export const providerById = (id) => ALL.find((p) => p.id === id);
@@ -20,7 +20,7 @@ export function searchLocal(q, catId, country = "de") {
     .map((p) => {
       const names = [p.name, ...(p.aliases || [])].map(norm);
       let score = 0;
-      names.forEach((x) => { if (x === n) score = Math.max(score, 3); else if (x.startsWith(n)) score = Math.max(score, 2); else if (x.includes(n) || n.includes(x)) score = Math.max(score, 1); });
+      names.forEach((x) => { if (x === n) score = Math.max(score, 3); else if (x.startsWith(n)) score = Math.max(score, 2); else if (x.includes(n) || (x.length >= 4 && n.includes(x))) score = Math.max(score, 1); });
       if (catId && p.cats.includes(catId)) score += 0.5;
       return { p, score };
     })
@@ -40,15 +40,19 @@ export function searchLinks(name, country = "de") {
   ];
 }
 
+// fetch with a timeout, so one hanging host cannot block the search
+const tfetch = (url, ms = 9000) => fetch(url, { signal: AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined });
+const json = (r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); };
+
 // ---------- Wikidata ----------
 export async function wikidataLookup(name) {
   const base = "https://www.wikidata.org/w/api.php";
-  const s = await fetch(`${base}?action=wbsearchentities&search=${encodeURIComponent(name)}&language=de&uselang=de&type=item&limit=5&format=json&origin=*`).then((r) => r.json());
+  const s = await fetch(`${base}?action=wbsearchentities&search=${encodeURIComponent(name)}&language=de&uselang=de&type=item&limit=5&format=json&origin=*`).then(json);
   const ids = (s.search || []).map((x) => x.id);
   if (!ids.length) return [];
-  const e = await fetch(`${base}?action=wbgetentities&ids=${ids.join("|")}&props=claims|labels|descriptions&languages=de|en&format=json&origin=*`).then((r) => r.json());
+  const e = await fetch(`${base}?action=wbgetentities&ids=${ids.join("|")}&props=claims|labels|descriptions&languages=de|en&format=json&origin=*`).then(json);
   return ids.map((id) => {
-    const ent = e.entities[id];
+    const ent = e.entities?.[id];
     const site = ent?.claims?.P856?.[0]?.mainsnak?.datavalue?.value;
     return {
       id,
@@ -61,7 +65,7 @@ export async function wikidataLookup(name) {
 
 // ---------- CORS proxy (Cloudflare Worker, see /worker) ----------
 async function viaProxy(proxy, url) {
-  const r = await fetch(`${proxy.replace(/\/$/, "")}/?url=${encodeURIComponent(url)}`);
+  const r = await tfetch(`${proxy.replace(/\/$/, "")}/?url=${encodeURIComponent(url)}`);
   if (!r.ok) throw new Error(`Proxy ${r.status}`);
   return r.text();
 }
@@ -77,10 +81,18 @@ export async function proxyWebSearch(proxy, query) {
   }).filter((x) => /^https?:/.test(x.url));
 }
 
-const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+// Bounded quantifiers keep this linear on hostile pages (long runs of letters/underscores).
+const EMAIL_RE = /[A-Z0-9._%+-]{1,64}@[A-Z0-9.-]{1,253}\.[A-Z]{2,24}/gi;
 const FAX_RE = /(?:telefax|fax)\s*[:.]?\s*(\+?[0-9][0-9 ()\/-]{6,22}[0-9])/gi;
-const ADDR_RE = /([A-ZÄÖÜ][A-Za-zÄÖÜäöüß.\- ]{2,40}(?:straße|strasse|str\.|weg|platz|allee|ring|gasse|damm|ufer|chaussee|park|hof|markt)\s*\d+\s?[a-z]?(?:\s?[-–]\s?\d+)?)\s*[,\n·|]?\s*(?:D-|A-|CH-)?(\d{4,5})\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß.\- ]{1,40})/g;
-const POBOX_RE = /(Postfach\s+[0-9 ]{3,12})\s*[,\n·|]?\s*(?:D-|A-|CH-)?(\d{4,5})\s+([A-ZÄÖÜ][A-Za-zÄÖÜäöüß.\- ]{1,40})/g;
+// Street: optional leading word ("Kaiserswerther Straße", "Berliner Str.") + one token ending in a street suffix
+// ("Ferdinand-Braun-Platz", "Thurgauerstrasse"); house number "12", "12a", "101B", "12-14", "1/3".
+// City: one word, optionally "Bad …"/"St. …" or "… am Main", so trailing "Tel."/"Amtsgericht" is not swallowed.
+const SUFFIX = "(?:[Ss]tra(?:ße|sse)|[Ss]tr\\.|[Ww]eg|[Pp]latz|[Aa]llee|[Rr]ing|[Gg]asse|[Dd]amm|[Uu]fer|[Cc]haussee|[Pp]ark|[Hh]of|[Mm]arkt|[Ll]ände|[Kk]ai)";
+const W = "[A-Za-zÄÖÜäöüß]";
+const CITY = `((?:(?:Bad|St\\.|Sankt)\\s)?[A-ZÄÖÜ]${W.slice(0, -1)}-]{1,40}(?:\\s(?:am|an der|an|im|bei|ob der)\\s[A-ZÄÖÜ]${W.slice(0, -1)}-]+)?)`;
+const PLZ = "\\s*[,\\n·|]?\\s*(?:D-|A-|CH-)?(\\d{4,5})\\s+";
+const ADDR_RE = new RegExp(`(?<!${W})((?:[A-ZÄÖÜ][a-zäöüß]+[ ])?(?:[A-ZÄÖÜ]${W.slice(0, -1)}-]*?)?${SUFFIX}\\s*\\d+\\s?[a-zA-Z]?(?:\\s?[-–/]\\s?\\d+[a-zA-Z]?)?)${PLZ}${CITY}`, "g");
+const POBOX_RE = new RegExp(`(Postfach(?:\\s+[0-9 ]{3,12}?)?)${PLZ}${CITY}`, "g");
 
 export function extractContacts(html, pageUrl) {
   // Detached documents have no innerText layout, so keep line structure explicitly.
@@ -100,7 +112,7 @@ export function extractContacts(html, pageUrl) {
   doc.querySelectorAll("a[href]").forEach((a) => {
     const t = (a.textContent + " " + a.getAttribute("href")).toLowerCase();
     if (/k(ü|ue|u)ndig/.test(t)) {
-      try { cancelLinks.add(new URL(a.getAttribute("href"), pageUrl).href); } catch (e) { /* ignore */ }
+      try { const u = new URL(a.getAttribute("href"), pageUrl); if (/^https?:$/.test(u.protocol)) cancelLinks.add(u.href); } catch (e) { /* ignore */ }
     }
   });
   return { emails: [...emails].slice(0, 10), faxes: [...faxes].slice(0, 5), addresses: [...addrs].slice(0, 8), cancelLinks: [...cancelLinks].slice(0, 8) };

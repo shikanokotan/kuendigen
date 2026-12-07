@@ -1,18 +1,19 @@
-import { REASONS } from "./data.js?v=202612071143";
-import { COUNTRIES, catsFor } from "./countries.js?v=202612071143";
-import { t, L, getLang, setLang } from "./i18n.js?v=202612071143";
-import { EN_RULES } from "./en.js?v=202612071143";
-import { computeDeadline, verdict, parseDate, toISO, fmtDE, today, daysBetween, addDays } from "./rules.js?v=202612071143";
-import { buildLetter } from "./letter.js?v=202612071143";
-import { makePdf, makePlainPdf } from "./pdf.js?v=202612071143";
-import { searchLocal, searchLinks, wikidataLookup, proxyScrape, proxyWebSearch, providerById } from "./search.js?v=202612071143";
+import { REASONS } from "./data.js?v=202612071501";
+import { COUNTRIES, catsFor } from "./countries.js?v=202612071501";
+import { t, L, getLang, setLang, store } from "./i18n.js?v=202612071501";
+import { EN_RULES } from "./en.js?v=202612071501";
+import { computeDeadline, verdict, parseDate, toISO, fmtDE, today, daysBetween, addDays } from "./rules.js?v=202612071501";
+import { buildLetter } from "./letter.js?v=202612071501";
+import { makePdf, makePlainPdf } from "./pdf.js?v=202612071501";
+import { searchLocal, searchLinks, wikidataLookup, proxyScrape, proxyWebSearch, providerById } from "./search.js?v=202612071501";
 
 const $ = (id) => document.getElementById(id);
+const safeUrl = (u) => (/^https?:\/\//i.test(String(u || "").trim()) ? String(u).trim() : "");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const urlCountry = new URLSearchParams(location.search).get("country");
 const navLang = (navigator.language || "").toLowerCase();
-let initialCountry = COUNTRIES[urlCountry] ? urlCountry : localStorage.getItem("kh_country") || (navLang.endsWith("-at") ? "at" : navLang.endsWith("-ch") ? "ch" : "de");
+let initialCountry = COUNTRIES[urlCountry] ? urlCountry : store.get("kh_country") || (navLang.endsWith("-at") ? "at" : navLang.endsWith("-ch") ? "ch" : "de");
 if (!COUNTRIES[initialCountry]) initialCountry = "de";
 
 const state = {
@@ -58,6 +59,7 @@ function selectCat(id) {
   const cats = catsFor(state.country);
   state.cat = cats.find((c) => c.id === id) || cats[0];
   id = state.cat.id;
+  setParam("cat", id);
   if (state.provider && !state.provider.cats.includes(id)) clearProvider();
   renderCats();
   renderContractFields();
@@ -127,10 +129,11 @@ function renderProviderInfo() {
 const DEFAULT_PROXY = "https://kuendigen-proxy.suraimu.workers.dev";
 
 function settings() {
-  return { proxy: localStorage.getItem("kh_proxy") || DEFAULT_PROXY };
+  return { proxy: store.get("kh_proxy") || DEFAULT_PROXY };
 }
 
 async function onlineSearch() {
+  if ($("onlineSearch").disabled) return; // a search is already running
   const name = $("providerSearch").value.trim() || state.provider?.name;
   if (!name) { $("providerSearch").focus(); return; }
   const s = settings();
@@ -200,7 +203,7 @@ function renderProxyResult(out, site) {
 
 function fillFromChip(kind, val) {
   if (kind === "addr") {
-    const m = val.match(/^(.*),\s*(\d{5})\s+(.+)$/);
+    const m = val.match(/^(.*),\s*(?:[A-Z]{1,2}-)?(\d{4,5})\s+(.+)$/);
     if (m) { setVal("recStreet", m[1]); setVal("recZip", m[2]); setVal("recCity", m[3]); }
     if (!$("recName").value) setVal("recName", $("providerSearch").value);
   } else if (kind === "email") setVal("recEmail", val);
@@ -234,8 +237,9 @@ function renderContractFields() {
   seg.style.display = c.id === "rundfunk" || noLetterCat ? "none" : "";
   seg.querySelector('[value="widerruf"]').parentElement.style.display = noWiderruf ? "none" : "";
   seg.querySelector('[value="widerruf"]').parentElement.querySelector("span").textContent = t(state.country === "at" ? "t_wd_at" : "t_wd");
-  seg.querySelector('[value="ausserordentlich"]').parentElement.style.display = ["miete", "arbeit", "bank", "verein"].includes(c.id) ? "none" : "";
-  const resetType = noLetterCat || (noWiderruf && getType() === "widerruf") || (special && getType() !== "ordentlich" && c.id !== "krankenkasse");
+  const chKvg = state.country === "ch" && c.id === "krankenkasse"; // KVG: only the ordinary switch exists
+  seg.querySelector('[value="ausserordentlich"]').parentElement.style.display = ["miete", "arbeit", "bank", "verein"].includes(c.id) || chKvg ? "none" : "";
+  const resetType = noLetterCat || chKvg || (noWiderruf && getType() === "widerruf") || (special && getType() !== "ordentlich" && c.id !== "krankenkasse");
   if (resetType) seg.querySelector('[value="ordentlich"]').checked = true;
 }
 
@@ -289,6 +293,9 @@ function initCalc() {
   const hide = hideList.includes(c.id);
   ["cStart", "cMin", "cRenew"].forEach((id) => { $(id).closest("label").style.display = hide || ["arbeit", "bank", "miete"].includes(c.id) ? "none" : ""; });
   $("cNotice").closest("label").style.display = hide ? "none" : "";
+  $("cStart").value = "";
+  $("cGrund").checked = false;
+  $("cProbe").checked = false;
   $("endDate").value = "";
   state.endManual = false;
 }
@@ -302,7 +309,7 @@ function calc() {
     renewalMonths: c.renewalMonths,
     start: parseDate($("cStart").value),
     minTerm: $("cMin").value,
-    notice: { value: Number($("cNotice").value || 0), unit: $("cUnit").value },
+    notice: { value: Math.max(0, Number($("cNotice").value) || 0), unit: $("cUnit").value },
     renewal: $("cRenew").value,
     grundversorgung: $("cGrund").checked,
     probezeit: $("cProbe").checked
@@ -330,6 +337,12 @@ function collect() {
   if (!allowed.includes("confirm")) v.opts.confirm = false;
   v.endDate = $("endDate").value;
   v.country = state.country;
+  const cid = state.cat.id;
+  // The subject override field is not rendered for these categories – never let a stale value leak in.
+  if (["miete", "arbeit", "rundfunk"].includes(cid)) delete v.subjectOverride;
+  // The auto-filled end date is the ORDINARY notice end; don't put it into an extraordinary/withdrawal letter.
+  const typeMatters = !["miete", "arbeit", "verein", "bank", "rundfunk"].includes(cid) && !(state.country === "ch" && ["strom", "gas", "krankenkasse"].includes(cid));
+  if (typeMatters && v.type !== "ordentlich" && !state.endManual) v.endDate = "";
   v.providerName = state.provider && !["miete", "arbeit"].includes(state.cat.id) ? state.provider.name : ($("providerSearch").value.trim() || "");
   return v;
 }
@@ -353,7 +366,7 @@ function renderVerdict(d) {
 
 function renderOnlineOnly() {
   const p = state.provider;
-  const url = $("recUrl").value || p?.cancelUrl;
+  const url = safeUrl($("recUrl").value) || p?.cancelUrl;
   if (p?.onlineOnly) {
     $("onlineOnlyBox").innerHTML = `<div class="online-only">${p.phoneOnly ? "📞 " + esc(t("phoneOnly")) : "🖱️ " + esc(t("onlineOnly"))}<div class="row"><a class="btn" href="${esc(url)}" target="_blank" rel="noopener">${esc(t("goCancel"))}</a></div></div>`;
   } else if (url && state.verdict?.level !== "red" && state.cat.id !== "rundfunk") {
@@ -384,6 +397,7 @@ function fileName(ext) {
 }
 
 function exportPdf() {
+  if (!$("name").value.trim()) toast(t("needName"));
   const doc = buildPdf();
   if (doc) doc.save(fileName("pdf"));
 }
@@ -403,19 +417,27 @@ function mailOk() {
 
 function sendMail() {
   const { to, subject, body } = mailParts();
+  if (!$("name").value.trim()) { toast(t("needName")); $("name").scrollIntoView({ behavior: "smooth", block: "center" }); $("name").focus(); return; }
   if (!to) {
     $("recipientBox").open = true;
     $("recEmail").scrollIntoView({ behavior: "smooth", block: "center" });
     $("recEmail").focus();
     return;
   }
-  location.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  const url = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  if (url.length <= 1900) { location.href = url; return; }
+  // Many mail clients (Outlook/Windows) cut mailto links at ~2000 chars: put the full text on the clipboard instead.
+  const short = "[Kündigungstext aus der Zwischenablage hier einfügen: Strg/⌘ + V]";
+  (navigator.clipboard ? navigator.clipboard.writeText(body) : Promise.reject()).then(() => toast(t("mailLong"))).catch(() => toast(t("mailLongCopy")))
+    .finally(() => { location.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(short)}`; });
 }
 
 function buildPdf() {
-  if (!window.jspdf) { toast("PDF library not loaded (offline?)"); return null; }
+  if (!window.jspdf) { toast(t("pdfLib")); return null; }
   const sig = state.verdict.level !== "red" && signature.has ? $("signPad").toDataURL("image/png") : null;
-  return state.edited ? makePlainPdf($("preview").value, { signature: sig }) : makePdf(state.letter, { signature: sig });
+  const doc = state.edited ? makePlainPdf($("preview").value, { signature: sig }) : makePdf(state.letter, { signature: sig });
+  if (doc.lossy) toast(t("pdfChars"));
+  return doc;
 }
 
 async function sharePdf() {
@@ -435,6 +457,7 @@ function renderSend() {
   else if (v.level === "red") msg = t("redSend");
   else if (state.provider?.onlineOnly) msg = "";
   else if (!ok) msg = t("noMailSend");
+  else if (!$("name").value.trim()) msg = t("needName");
   else if (!to) msg = t("needEmail");
   else if (v.level === "amber") msg = t("amberSend");
   const hint = $("sendHint");
@@ -463,8 +486,8 @@ const canShareFiles = (() => {
 })();
 
 async function copyText() {
-  await navigator.clipboard.writeText($("preview").value);
-  toast(t("copied"));
+  try { await navigator.clipboard.writeText($("preview").value); toast(t("copied")); }
+  catch (e) { $("preview").select(); toast("Ctrl/⌘ + C"); }
 }
 
 function printLetter() {
@@ -511,15 +534,20 @@ function initSignature() {
 function saveDraft() {
   if ($("remember").checked) {
     const p = {}; PERSONAL.forEach((k) => { p[k] = $(k).value; });
-    localStorage.setItem("kh_personal", JSON.stringify(p));
+    store.set("kh_personal", JSON.stringify(p));
   }
 }
 function loadDraft() {
-  const p = JSON.parse(localStorage.getItem("kh_personal") || "null");
-  if (p) { PERSONAL.forEach((k) => { $(k).value = p[k] || ""; }); $("remember").checked = true; }
+  let p = null;
+  try { p = JSON.parse(store.get("kh_personal") || "null"); } catch (e) { store.del("kh_personal"); }
+  if (!p || typeof p !== "object") return;
+  { PERSONAL.forEach((k) => { $(k).value = p[k] || ""; }); $("remember").checked = true; }
 }
 
 function setVal(id, v) { $(id).value = v; }
+function setParam(k, v) {
+  try { const u = new URL(location.href); u.searchParams.set(k, v); history.replaceState(null, "", u); } catch (e) { /* file:// etc. */ }
+}
 function toast(msg) {
   const el = document.createElement("div"); el.className = "toast"; el.textContent = msg;
   document.body.appendChild(el); setTimeout(() => el.remove(), 1600);
@@ -527,9 +555,14 @@ function toast(msg) {
 
 // ---------- Wiring ----------
 function wire() {
-  document.querySelectorAll("[data-lang]").forEach((b) => b.onclick = () => { setLang(b.dataset.lang); applyI18n(); renderAllDynamic(); });
+  document.querySelectorAll("[data-lang]").forEach((b) => b.onclick = () => { setLang(b.dataset.lang); setParam("lang", b.dataset.lang); applyI18n(); renderAllDynamic(); });
   $("catGrid").onclick = (e) => { const b = e.target.closest("[data-cat]"); if (b) selectCat(b.dataset.cat); };
-  $("providerSearch").addEventListener("input", () => { renderSuggestions(); update(); });
+  $("providerSearch").addEventListener("input", () => {
+    if (state.provider && $("providerSearch").value.trim() !== state.provider.name) {
+      state.provider = null; RECIPIENT.forEach((k) => setVal(k, "")); renderProviderInfo();
+    }
+    renderSuggestions(); update();
+  });
   $("providerSearch").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); const first = searchLocal(e.target.value, state.cat.id, state.country)[0]; first ? selectProvider(first) : onlineSearch(); } });
   $("suggestions").onclick = (e) => { const b = e.target.closest("[data-pid]"); if (b) selectProvider(providerById(b.dataset.pid)); };
   document.querySelectorAll("[data-country]").forEach((b) => b.onclick = () => selectCountry(b.dataset.country));
@@ -543,7 +576,7 @@ function wire() {
     if (el.id === "endDate") state.endManual = !!el.value;
     if (el.name === "ctype") renderReason();
     if (el.id === "f_reason") renderReason();
-    if (el.id === "remember" && !el.checked) localStorage.removeItem("kh_personal");
+    if (el.id === "remember" && !el.checked) store.del("kh_personal");
     if (el.id !== "providerSearch") update();
   });
   $("preview").addEventListener("input", () => { state.edited = true; $("btnReset").hidden = false; renderSend(); });
@@ -557,20 +590,20 @@ function wire() {
 
   const dlg = $("settings");
   $("openSettings").onclick = () => {
-    $("setProxy").value = localStorage.getItem("kh_proxy") || ""; dlg.showModal();
+    $("setProxy").value = store.get("kh_proxy") || ""; dlg.showModal();
   };
   dlg.addEventListener("close", () => {
-    localStorage.removeItem("kh_key"); localStorage.removeItem("kh_model");
+    store.del("kh_key"); store.del("kh_model");
     const px = $("setProxy").value.trim();
-    if (px) localStorage.setItem("kh_proxy", px); else localStorage.removeItem("kh_proxy");
+    if (px) store.set("kh_proxy", px); else store.del("kh_proxy");
   });
 }
 
 function selectCountry(cc) {
   if (!COUNTRIES[cc] || cc === state.country) return;
   state.country = cc;
-  localStorage.setItem("kh_country", cc);
-  const u = new URL(location.href); u.searchParams.set("country", cc); history.replaceState(null, "", u);
+  store.set("kh_country", cc);
+  setParam("country", cc);
   clearProvider();
   $("onlineResults").hidden = true;
   applyI18n();

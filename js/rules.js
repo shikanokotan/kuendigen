@@ -1,13 +1,16 @@
 // Legal rules engine: which delivery method is required/recommended,
 // and the deadline calculator (Kündigungsfrist). Germany here; Austria/Switzerland verdicts in verdict-dach.js.
-import { dachVerdict } from "./verdict-dach.js?v=202612071143";
+import { dachVerdict } from "./verdict-dach.js?v=202612071501";
 
 const DAY = 86400000;
 
 export function parseDate(s) {
   if (!s) return null;
-  const [y, m, d] = s.split("-").map(Number);
-  return new Date(y, m - 1, d);
+  const [y, m, d] = String(s).split("-").map(Number);
+  // Years before 1900 are typos (e.g. "0024"); new Date(y, …) would also map 0–99 to 1900–1999.
+  if (!y || !m || !d || y < 1900 || y > 2200) return null;
+  const dt = new Date(y, m - 1, d);
+  return isNaN(dt) ? null : dt;
 }
 export function toISO(d) {
   const p = (n) => String(n).padStart(2, "0");
@@ -29,11 +32,17 @@ export function addMonths(d, n) {
   const day = isMonthEnd(d) ? lastDay(target.getFullYear(), target.getMonth()) : Math.min(d.getDate(), lastDay(target.getFullYear(), target.getMonth()));
   return new Date(target.getFullYear(), target.getMonth(), day);
 }
+// Last day of a term of n months starting on `s` (§188 Abs. 2/3 BGB): 31.01. + 1 month → 28.02.; 30.06. + 1 → 29.07.
+export function termEnd(s, n) {
+  const t = new Date(s.getFullYear(), s.getMonth() + n, 1);
+  const day = Math.min(s.getDate() - 1, lastDay(t.getFullYear(), t.getMonth()));
+  return day === 0 ? addDays(t, -1) : new Date(t.getFullYear(), t.getMonth(), day);
+}
 export const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 export const daysBetween = (a, b) => Math.round((b - a) / DAY);
 
 function addNotice(d, notice, sign = 1) {
-  const v = (notice.value || 0) * sign;
+  const v = Math.max(0, Number(notice.value) || 0) * sign;
   if (notice.unit === "month") return addMonths(d, v);
   if (notice.unit === "week") return addDays(d, v * 7);
   return addDays(d, v);
@@ -152,7 +161,7 @@ export function computeDeadline(input) {
     out.rule = "§175 SGB V: 2 volle Kalendermonate";
     return out;
   }
-  if (cc === "de" && input.grundversorgung) {
+  if (cc === "de" && input.grundversorgung && ["strom", "gas"].includes(input.catId)) {
     out.end = addDays(now, 14); out.sendBy = now; out.anytime = true;
     out.rule = "§20 StromGVV / GasGVV: 2 Wochen";
     return out;
@@ -161,12 +170,12 @@ export function computeDeadline(input) {
   const start = input.start;
   if (!start) {
     out.end = addNotice(now, notice); out.sendBy = now; out.anytime = true;
-    out.rule = "Ohne Vertragsbeginn: heute + Kündigungsfrist (Schätzung)";
+    out.rule = "Ohne Vertragsbeginn: heute + Kündigungsfrist";
     out.estimate = true;
     return out;
   }
   const minTerm = Number(input.minTerm || 0);
-  const minEnd = addDays(addMonths(start, minTerm), -1);
+  const minEnd = termEnd(start, minTerm);
   if (minTerm > 0 && latestReceipt(minEnd, notice) >= now) {
     out.end = minEnd; out.sendBy = latestReceipt(minEnd, notice);
     out.rule = "Ende der Mindestlaufzeit";
@@ -184,21 +193,26 @@ export function computeDeadline(input) {
     return out;
   }
   if (renewal === "monthly") {
-    const n = notice.value ? notice : { value: 1, unit: "month" };
-    out.end = addNotice(now, n.unit === "month" && n.value > 1 ? { value: 1, unit: "month" } : n);
+    const cap = addNotice(now, { value: 1, unit: "month" }), e = addNotice(now, notice);
+    out.end = e > cap ? cap : e;
     out.sendBy = now; out.anytime = true;
     out.rule = "Stillschweigend verlängert → jederzeit mit max. 1 Monat Frist (§309 Nr. 9 BGB / §56 TKG)";
     return out;
   }
   if (renewal === "yearly") {
     const months = Number(input.renewalMonths || 12);
-    let periodEnd = minTerm > 0 ? minEnd : addDays(addMonths(start, months), -1);
+    // Count every period from the original start date, so month-end drift cannot accumulate.
+    let total = minTerm > 0 ? minTerm : months;
+    const elapsed = (now.getFullYear() - start.getFullYear()) * 12 + (now.getMonth() - start.getMonth());
+    const skip = Math.floor((elapsed - total - 24) / months);
+    if (skip > 0) total += skip * months;
+    let periodEnd = termEnd(start, total);
     let guard = 0;
-    while (latestReceipt(periodEnd, notice) < now && guard++ < 200) {
-      periodEnd = addDays(addMonths(addDays(periodEnd, 1), months), -1);
+    while (latestReceipt(periodEnd, notice) < now && guard++ < 1000) {
+      total += months; periodEnd = termEnd(start, total);
     }
     out.end = periodEnd; out.sendBy = latestReceipt(periodEnd, notice);
-    out.rule = newLaw ? "Verlängerung um Laufzeitperiode" : "Altvertrag (vor 01.03.2022): Verlängerung um bis zu 12 Monate";
+    out.rule = cc !== "de" || newLaw ? "Verlängerung um Laufzeitperiode" : "Altvertrag (vor 01.03.2022): Verlängerung um bis zu 12 Monate";
     return out;
   }
   out.end = addNotice(now, notice); out.sendBy = now; out.anytime = true;
@@ -290,6 +304,11 @@ export function verdict(ctx) {
         p("⏰ 距截止日仅剩 " + ctx.daysLeft + " 天：邮寄可能来不及！请亲自或让证人当面递交原件。",
           "⏰ Nur noch " + ctx.daysLeft + " Tage: Post könnte zu spät kommen! Original persönlich bzw. per Bote mit Zeuge übergeben.",
           "⏰ Only " + ctx.daysLeft + " days left: post may be too slow! Hand over the original in person or by a messenger with a witness.");
+      } else if (!["textform", "ch_text", "ch_utility", "noletter"].includes(key)) {
+        p("⏰ 距截止日仅剩 " + ctx.daysLeft + " 天：起决定作用的是对方“收到”的日期。请今天就把签名原件亲自或让证人当面递交（或用最快的挂号方式），并另发一份 Email 副本。",
+          "⏰ Nur noch " + ctx.daysLeft + " Tage: Entscheidend ist der Zugang. Das unterschriebene Original heute persönlich bzw. per Bote mit Zeuge übergeben (oder schnellstmöglich eingeschrieben senden) und zusätzlich eine Kopie per E-Mail schicken.",
+          "⏰ Only " + ctx.daysLeft + " days left: what counts is when they receive it. Hand over the signed original today in person or by a messenger with a witness (or send it registered by the fastest option), and also e-mail a copy.");
+        level = "amber";
       } else {
         p("⏰ 距截止日仅剩 " + ctx.daysLeft + " 天：起决定作用的是对方“收到”的日期而不是寄出日期。请今天就通过解约按钮/Email 发送，并同时发传真（保留发送报告）。",
           "⏰ Nur noch " + ctx.daysLeft + " Tage: Entscheidend ist der Zugang, nicht das Absendedatum. Heute per Kündigungsbutton/E-Mail und zusätzlich per Fax (Sendebericht) senden.",
@@ -305,7 +324,7 @@ export function verdict(ctx) {
     p("撤回（Rücktritt）：远程或上门签订的合同通常有14天撤回期（§11 FAGG），在期限内发出即可，Email 足够。",
       "Rücktritt: Bei Fern- und Auswärtsgeschäften 14 Tage Rücktrittsfrist (§11 FAGG); rechtzeitige Absendung genügt, E-Mail reicht.",
       "Withdrawal (Rücktritt): distance and off-premises contracts usually have a 14-day withdrawal period (§11 FAGG); sending it in time is enough, e-mail is fine.");
-  } else if (ctx.type === "widerruf") {
+  } else if (ctx.type === "widerruf" && cc === "de") {
     p("撤回（Widerruf）：远程签订的合同通常有14天撤回期（§355 BGB），只需在期限内“发出”即可，Email 足够。",
       "Widerruf: Bei Fernabsatzverträgen 14 Tage Widerrufsfrist (§355 BGB); rechtzeitige Absendung genügt, E-Mail reicht.",
       "Withdrawal (Widerruf): contracts concluded at a distance usually have a 14-day withdrawal period (§355 BGB); sending it in time is enough, e-mail is fine.");

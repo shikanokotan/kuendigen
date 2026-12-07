@@ -1,6 +1,6 @@
 // English translation of the UI and of the built-in data.
 // Letters stay in German: German companies expect a German cancellation letter.
-import { CATEGORIES, REASONS, PROVIDERS } from "./data.js?v=202612071143";
+import { CATEGORIES, REASONS, PROVIDERS } from "./data.js?v=202612071501";
 
 export const EN_STRINGS = {
   title: "Kündigungshelfer – cancel German contracts fast",
@@ -36,6 +36,8 @@ export const EN_STRINGS = {
   preview: "Letter preview (in German, editable)", pdf: "⬇️ Download PDF", mail: "📧 Send e-mail", copy: "📋 Copy text", print: "🖨️ Print", ics: "📅 Reminder",
   copied: "Copied!", mailNote: "“Send e-mail” opens your mail app with recipient, subject and the full cancellation text filled in – check it and hit send. The e-mail itself is the cancellation; no attachment needed.",
   sendTo: "To", gmail: "Send with Gmail", outlook: "Send with Outlook.com", sharePdf: "📤 Share PDF (as mail attachment)",
+  mailLong: "The letter is too long for a mail link: it was copied to the clipboard – paste it into the e-mail (Ctrl/⌘+V).", mailLongCopy: "The letter is too long: click “Copy text” first, then paste it into the e-mail.",
+  pdfLib: "PDF library not loaded (offline?) – please reload the page.", needName: "Enter your name under “Your details” first – a cancellation without a name is not valid.", pdfChars: "The PDF font cannot show Chinese characters/emoji – they were replaced by “?”. Please enter your name and address in Latin letters.",
   needEmail: "No cancellation e-mail is known for this provider. Enter one under “Recipient” above (see your invoice or contract confirmation), or send the PDF by post / use the online cancellation page.",
   fillEmail: "📧 Enter recipient e-mail first", pdfSign: "⬇️ PDF (print → sign → send)",
   redSend: "You cannot cancel this by e-mail: download the PDF, print it, sign it by hand and send it by registered mail (in Germany: Einwurf-Einschreiben) or hand it over in person.",
@@ -120,7 +122,7 @@ export const EN_RULES = {
   "Vertragliche Frist zum Monatsende": "Contractual notice to end of month",
   "§175 SGB V: 2 volle Kalendermonate": "§175 SGB V: 2 full calendar months",
   "§20 StromGVV / GasGVV: 2 Wochen": "§20 StromGVV / GasGVV: 2 weeks",
-  "Ohne Vertragsbeginn: heute + Kündigungsfrist (Schätzung)": "No contract start: today + notice period (estimate)",
+  "Ohne Vertragsbeginn: heute + Kündigungsfrist": "No contract start: today + notice period",
   "Ende der Mindestlaufzeit": "End of minimum term",
   "Stillschweigend verlängert → jederzeit mit max. 1 Monat Frist (§309 Nr. 9 BGB / §56 TKG)": "Tacitly renewed → any time with at most 1 month’s notice (§309 Nr. 9 BGB / §56 TKG)",
   "Verlängerung um Laufzeitperiode": "Renewed for another term",
