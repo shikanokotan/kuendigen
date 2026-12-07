@@ -106,8 +106,11 @@ function renderProviderInfo() {
 }
 
 // ---------- Online search ----------
+// Built-in proxy (worker/ in this repo). Only answers requests from the GitHub Pages site and localhost.
+const DEFAULT_PROXY = "https://kuendigen-proxy.suraimu.workers.dev";
+
 function settings() {
-  return { proxy: localStorage.getItem("kh_proxy") || "" };
+  return { proxy: localStorage.getItem("kh_proxy") || DEFAULT_PROXY };
 }
 
 async function onlineSearch() {
@@ -134,11 +137,31 @@ async function onlineSearch() {
     let site = wiki[0]?.website;
     if (!site) {
       const res = await proxyWebSearch(s.proxy, `${name} Impressum`);
-      const official = res.find((r) => !/volders|aboalarm|giga|anwalt|smartk|mein-deal|wikipedia|facebook|xpendy|check24|verivox/i.test(r.url));
-      site = official?.url;
+      const candidates = res.filter((r) => !/volders|aboalarm|giga|anwalt|smartk|mein-deal|wikipedia|facebook|xpendy|check24|verivox|kuendigen\.|kündigen\.|vertrag/i.test(r.url));
+      // Prefer the result whose main domain (e.g. "urbansportsclub" in urbansportsclub.com) matches the company name.
+      const n = name.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+      const joined = n.replace(/[^a-z0-9]/g, "");
+      const words = n.split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !/^(gmbh|ag|se|kg|und|der|die|das|club)$/.test(w));
+      const score = (u) => {
+        const host = new URL(u).hostname.replace(/^www\./, "").split(".");
+        const main = (host.length >= 2 ? host[host.length - 2] : host[0]).replace(/-/g, "");
+        if (main === joined) return 3;
+        if (main.includes(joined) || joined.includes(main) && main.length >= 4) return 2;
+        return words.some((w) => main.includes(w)) ? 1 : 0;
+      };
+      const best = candidates.map((r) => ({ r, s: score(r.url) })).sort((a, b) => b.s - a.s)[0];
+      site = best?.s > 0 ? best.r.url : candidates[0]?.url;
     }
     if (!site) throw new Error(t("nothing"));
-    const out = await proxyScrape(s.proxy, site, (u) => { $("orProxy").innerHTML = `<span class="spinner"></span>${esc(u)}`; });
+    const progress = (u) => { $("orProxy").innerHTML = `<span class="spinner"></span>${esc(u)}`; };
+    let out = await proxyScrape(s.proxy, site, progress);
+    const empty = (o) => !o.addresses.length && !o.emails.length && !o.faxes.length && !o.cancelLinks.length;
+    const parts = new URL(site).hostname.split(".");
+    if (empty(out) && parts.length > 2 && parts[0] !== "www") {
+      // e.g. shop.example.com → try www.example.com
+      site = `https://www.${parts.slice(-2).join(".")}/`;
+      out = await proxyScrape(s.proxy, site, progress);
+    }
     renderProxyResult(out, site);
   })().catch((e) => { $("orProxy").textContent = "⚠️ " + e.message; }) : Promise.resolve();
 
@@ -505,11 +528,12 @@ function wire() {
 
   const dlg = $("settings");
   $("openSettings").onclick = () => {
-    $("setProxy").value = settings().proxy; dlg.showModal();
+    $("setProxy").value = localStorage.getItem("kh_proxy") || ""; dlg.showModal();
   };
   dlg.addEventListener("close", () => {
     localStorage.removeItem("kh_key"); localStorage.removeItem("kh_model");
-    localStorage.setItem("kh_proxy", $("setProxy").value.trim());
+    const px = $("setProxy").value.trim();
+    if (px) localStorage.setItem("kh_proxy", px); else localStorage.removeItem("kh_proxy");
   });
 }
 

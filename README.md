@@ -15,7 +15,7 @@
 - **查找解约地址**（都不需要 API Key）：
   1. 内置数据库（约 25 家常见服务商），每条标注来源、可信度（官方 / 第三方）和核实日期
   2. **Wikidata**：无需配置，自动找到公司官网和 Impressum 链接
-  3. **自建 CORS 代理**（可选，Cloudflare Worker，免费）：自动搜索并抓取官网的 Impressum / Kontakt / Kündigung 页面，提取地址、邮箱、传真和解约链接，点击即可填入
+  3. **CORS 代理**（已内置，Cloudflare Worker）：自动搜索并抓取官网的 Impressum / Kontakt / Kündigung 页面，提取地址、邮箱、传真和解约链接，点击即可填入
   4. 一键 Google / DuckDuckGo 搜索链接
 - 中文 / 德文界面切换，浅色/深色主题自适应，适配手机
 - **隐私**：所有数据都只在浏览器里处理；个人信息只有在你勾选后才保存在本机 localStorage 中
@@ -39,15 +39,22 @@ git push -u origin main
 python3 -m http.server 8765
 ```
 
-## 可选：CORS 代理（自动抓取官网地址）
+## CORS 代理（自动抓取官网地址）
 
-浏览器不能直接读取其他网站的内容（CORS 限制），所以需要一个小代理。`worker/cors-proxy.js` 可以部署到 Cloudflare Workers 的免费套餐：
+浏览器不能直接读取其他网站的内容（CORS 限制），所以地址抓取需要经过一个小代理。代理代码在 `worker/` 目录，已部署到 Cloudflare Workers 免费套餐：
+
+- 地址：`https://kuendigen-proxy.suraimu.workers.dev`（写在 `js/app.js` 的 `DEFAULT_PROXY` 里，网站默认使用）
+- 只响应来自 `https://shikanokotan.github.io` 和本地 `localhost:8765` 的请求（`ALLOWED_ORIGINS`），只允许 GET、只返回 HTML/文本、最大 2 MB，并禁止访问内网地址
+- 免费套餐每天 10 万次请求，一次搜索大约 8–15 次请求
+
+修改后重新部署：
 
 ```bash
-npx wrangler deploy worker/cors-proxy.js --name kuendigen-proxy --compatibility-date 2026-01-01
+cd worker
+npx wrangler deploy
 ```
 
-把 Worker 地址（如 `https://kuendigen-proxy.<账号>.workers.dev`）填到网站 ⚙️ 设置里。建议把文件中的 `ALLOWED_ORIGIN` 改成你的 Pages 域名，防止别人使用你的 Worker。
+如果你 fork 了这个网站，请把自己的 Pages 域名加进 `worker/cors-proxy.js` 的 `ALLOWED_ORIGINS`，部署自己的 Worker，然后改 `DEFAULT_PROXY`（或在网站 ⚙️ 设置里填写）。
 
 ## 文件结构
 
@@ -62,6 +69,7 @@ js/pdf.js           PDF 导出（DIN 5008）
 js/search.js        地址搜索（本地 / Wikidata / 代理抓取）
 js/i18n.js          中文 / 德文文案
 worker/cors-proxy.js Cloudflare Worker 代理
+worker/wrangler.toml Worker 部署配置
 ```
 
 ## 更新服务商数据库
