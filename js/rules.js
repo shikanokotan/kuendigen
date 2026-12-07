@@ -172,7 +172,7 @@ export function verdict(ctx) {
   const { cat, provider } = ctx;
   let form = provider?.formOverride || cat.form;
   const points = [];
-  const p = (zh, de) => points.push({ zh, de });
+  const p = (zh, de, en) => points.push({ zh, de, en });
   let level = "green";
   let key = "textform";
 
@@ -186,64 +186,77 @@ export function verdict(ctx) {
         : "§623 BGB 规定劳动合同解约必须采用法定书面形式：纸质原件 + 亲笔签名。Email、PDF、传真、扫描件全部无效。",
       cat.id === "miete"
         ? "§568 BGB: Gesetzliche Schriftform – Papieroriginal mit eigenhändiger Unterschrift aller Mieter. E-Mail, PDF, Fax, Scan, WhatsApp sind unwirksam."
-        : "§623 BGB: Gesetzliche Schriftform – Papieroriginal mit eigenhändiger Unterschrift. E-Mail, PDF, Fax, Scan sind unwirksam."
+        : "§623 BGB: Gesetzliche Schriftform – Papieroriginal mit eigenhändiger Unterschrift. E-Mail, PDF, Fax, Scan sind unwirksam.",
+      cat.id === "miete"
+        ? "§568 BGB: rent cancellation requires statutory written form – paper original signed by hand by ALL tenants. E-mail, PDF, fax, scans and WhatsApp are invalid."
+        : "§623 BGB: resignation requires statutory written form – paper original with handwritten signature. E-mail, PDF, fax and scans are invalid."
     );
     p("挂号信不是法律要求，但你需要证明对方已收到（Zugang）。推荐：Einwurf-Einschreiben（投入信箱挂号信，有投递记录），并请证人看着你装信封。最稳妥：由证人当面递交或请对方签收副本。",
-      "Einschreiben ist nicht vorgeschrieben, aber du musst den Zugang beweisen. Empfehlung: Einwurf-Einschreiben und einen Zeugen beim Eintüten. Am sichersten: persönliche Übergabe durch einen Boten/Zeugen oder Empfangsquittung auf einer Kopie.");
+      "Einschreiben ist nicht vorgeschrieben, aber du musst den Zugang beweisen. Empfehlung: Einwurf-Einschreiben und einen Zeugen beim Eintüten. Am sichersten: persönliche Übergabe durch einen Boten/Zeugen oder Empfangsquittung auf einer Kopie.",
+      "Registered mail is not required by law, but you must be able to prove receipt. Recommended: Einwurf-Einschreiben (registered, dropped in the mailbox with a delivery record) plus a witness who sees you put the letter in the envelope. Safest: hand-delivery by a messenger/witness, or have them sign a copy as receipt.");
     p("不推荐 Einschreiben mit Rückschein（回执挂号信）：对方不在家或拒收时信件进入邮局待取，可能导致未及时送达。",
-      "Nicht empfohlen: Einschreiben mit Rückschein – bei Abwesenheit landet der Brief in der Filiale und gilt ggf. erst bei Abholung (oder gar nicht) als zugegangen.");
+      "Nicht empfohlen: Einschreiben mit Rückschein – bei Abwesenheit landet der Brief in der Filiale und gilt ggf. erst bei Abholung (oder gar nicht) als zugegangen.",
+      "Not recommended: Einschreiben mit Rückschein – if nobody is home the letter waits at the post office and may only count as received when collected (or never).");
   } else if (form === "special" && cat.id === "rundfunk") {
     level = "amber"; key = "rundfunk";
-    p("最佳方式：rundfunkbeitrag.de 官方免费在线表格。或寄签名信件并附证明材料。", "Am besten: kostenloses Online-Formular auf rundfunkbeitrag.de. Alternativ unterschriebener Brief mit Nachweisen.");
-    p("Email 不被官方接受为注销方式。寄信时建议用 Einwurf-Einschreiben 保留凭证；在收到书面确认前继续缴费。", "E-Mail wird nicht als Abmeldeweg angeboten. Per Post am besten als Einwurf-Einschreiben; bis zur schriftlichen Bestätigung weiterzahlen.");
+    p("最佳方式：rundfunkbeitrag.de 官方免费在线表格。或寄签名信件并附证明材料。", "Am besten: kostenloses Online-Formular auf rundfunkbeitrag.de. Alternativ unterschriebener Brief mit Nachweisen.", "Best: the free official online form on rundfunkbeitrag.de. Alternatively a signed letter with proof.");
+    p("Email 不被官方接受为注销方式。寄信时建议用 Einwurf-Einschreiben 保留凭证；在收到书面确认前继续缴费。", "E-Mail wird nicht als Abmeldeweg angeboten. Per Post am besten als Einwurf-Einschreiben; bis zur schriftlichen Bestätigung weiterzahlen.", "E-mail is not offered as a way to deregister. By post preferably as Einwurf-Einschreiben; keep paying until you get written confirmation.");
   } else if (form === "special" && cat.id === "krankenkasse") {
     level = "green"; key = "gkv";
-    p("公立医保（GKV）换保险公司无需自己解约：直接加入新公司即可（§175 SGB V）。", "GKV-Wechsel: keine eigene Kündigung nötig – einfach bei der neuen Kasse Mitglied werden (§175 SGB V).");
-    p("私立医保（PKV）/附加险：Textform 即可（Email/PDF）。PKV 解约时必须证明已有后续保险（Anschlussversicherung，§205 VVG），否则解约无效！", "PKV / Zusatzversicherung: Textform genügt. Bei PKV muss eine Anschlussversicherung nachgewiesen werden (§205 Abs. 6 VVG), sonst ist die Kündigung unwirksam!");
+    p("公立医保（GKV）换保险公司无需自己解约：直接加入新公司即可（§175 SGB V）。", "GKV-Wechsel: keine eigene Kündigung nötig – einfach bei der neuen Kasse Mitglied werden (§175 SGB V).", "Switching public health insurance (GKV): no cancellation needed – just join the new fund (§175 SGB V).");
+    p("私立医保（PKV）/附加险：Textform 即可（Email/PDF）。PKV 解约时必须证明已有后续保险（Anschlussversicherung，§205 VVG），否则解约无效！", "PKV / Zusatzversicherung: Textform genügt. Bei PKV muss eine Anschlussversicherung nachgewiesen werden (§205 Abs. 6 VVG), sonst ist die Kündigung unwirksam!", "Private (PKV) / supplementary insurance: text form (e-mail/PDF) is enough. For PKV you must prove follow-up insurance (§205(6) VVG), otherwise the cancellation is invalid!");
   } else if (form === "satzung") {
     level = "amber"; key = "satzung";
-    p("协会章程不是格式条款（§310 Abs.4 BGB），§309 Nr.13 的 Textform 保护不适用——章程可以要求书面签名。", "Vereinssatzungen sind keine AGB (§310 Abs. 4 BGB) – §309 Nr. 13 gilt nicht, die Satzung darf Schriftform verlangen.");
-    p("请查看章程。不确定时：打印、亲笔签名后寄出（Einwurf-Einschreiben），可同时发送 Email 扫描件。", "Satzung prüfen. Im Zweifel: ausdrucken, unterschreiben, per Einwurf-Einschreiben senden – zusätzlich Scan per E-Mail.");
+    p("协会章程不是格式条款（§310 Abs.4 BGB），§309 Nr.13 的 Textform 保护不适用——章程可以要求书面签名。", "Vereinssatzungen sind keine AGB (§310 Abs. 4 BGB) – §309 Nr. 13 gilt nicht, die Satzung darf Schriftform verlangen.", "Club statutes are not standard terms (§310(4) BGB) – the text-form protection of §309 Nr. 13 does not apply, so the statutes may require a signed letter.");
+    p("请查看章程。不确定时：打印、亲笔签名后寄出（Einwurf-Einschreiben），可同时发送 Email 扫描件。", "Satzung prüfen. Im Zweifel: ausdrucken, unterschreiben, per Einwurf-Einschreiben senden – zusätzlich Scan per E-Mail.", "Check the statutes. If in doubt: print, sign, send by Einwurf-Einschreiben – and additionally e-mail a scan.");
   } else {
     // Textform world
     if (preOct2016) {
       level = "amber"; key = "alt2016";
       p("合同签订于2016年10月1日之前：当时的格式条款可以约定“书面形式”。此时最好寄送签名信件；不过按 §127 Abs.2 BGB，约定的书面形式通常也可以通过传真满足。",
-        "Vertrag vor dem 01.10.2016: Damals durfte die AGB „Schriftform“ verlangen. Sicher ist ein unterschriebener Brief; nach §127 Abs. 2 BGB genügt bei vereinbarter Schriftform meist auch ein Fax.");
+        "Vertrag vor dem 01.10.2016: Damals durfte die AGB „Schriftform“ verlangen. Sicher ist ein unterschriebener Brief; nach §127 Abs. 2 BGB genügt bei vereinbarter Schriftform meist auch ein Fax.",
+        "Contract signed before 1 Oct 2016: back then standard terms could require “written form”. A signed letter is safest; under §127(2) BGB a fax usually also satisfies agreed written form.");
     } else {
       p("消费者合同（2016年10月1日后签订）：法律只要求 Textform（§126b BGB），格式条款不能要求更严（§309 Nr.13 BGB）。Email、PDF 附件、传真、在线解约按钮都有效，无需亲笔签名，也无需挂号信。",
-        "Verbrauchervertrag ab 01.10.2016: Textform genügt (§126b BGB), strengere Formen in AGB sind unwirksam (§309 Nr. 13 BGB). E-Mail, PDF-Anhang, Fax und Kündigungsbutton sind wirksam – keine Unterschrift, kein Einschreiben nötig.");
+        "Verbrauchervertrag ab 01.10.2016: Textform genügt (§126b BGB), strengere Formen in AGB sind unwirksam (§309 Nr. 13 BGB). E-Mail, PDF-Anhang, Fax und Kündigungsbutton sind wirksam – keine Unterschrift, kein Einschreiben nötig.",
+        "Consumer contract from 1 Oct 2016: the law only requires text form (§126b BGB) and standard terms may not demand more (§309 Nr. 13 BGB). E-mail, PDF attachment, fax and the online cancellation button are all valid – no signature, no registered mail needed.");
     }
     if (cat.btn) {
       p("在线签订的合同，商家必须在网站提供「Verträge hier kündigen」解约按钮（§312k BGB），提交后会立即收到确认——这是最方便、证据最可靠的方式。",
-        "Online abgeschlossene Verträge: Der Anbieter muss einen Button „Verträge hier kündigen“ anbieten (§312k BGB). Du erhältst sofort eine Bestätigung – bequemster und beweissicherer Weg.");
+        "Online abgeschlossene Verträge: Der Anbieter muss einen Button „Verträge hier kündigen“ anbieten (§312k BGB). Du erhältst sofort eine Bestätigung – bequemster und beweissicherer Weg.",
+        "Contracts concluded online: the provider must offer a “Verträge hier kündigen” button on its website (§312k BGB). You get a confirmation immediately – the easiest and best-documented way.");
     }
     p("举证责任在你：务必要求书面确认。若1–2周内未收到确认，请在截止日前通过传真或 Einwurf-Einschreiben再发一次。",
-      "Du trägst die Beweislast für den Zugang: Bestätigung anfordern. Kommt binnen 1–2 Wochen keine, vor Fristende per Fax oder Einwurf-Einschreiben nachsenden.");
+      "Du trägst die Beweislast für den Zugang: Bestätigung anfordern. Kommt binnen 1–2 Wochen keine, vor Fristende per Fax oder Einwurf-Einschreiben nachsenden.",
+      "You must be able to prove receipt: ask for a confirmation. If none arrives within 1–2 weeks, send again by fax or Einwurf-Einschreiben before the deadline.");
   }
 
   // Urgency
   if (ctx.daysLeft != null) {
     if (ctx.daysLeft < 0) {
       p("⚠️ 按计算，本期解约截止日已过：解约将在下一个可能的时点生效（信中已写“hilfsweise zum nächstmöglichen Zeitpunkt”）。",
-        "⚠️ Die Frist für diesen Termin ist rechnerisch verstrichen – die Kündigung wirkt dann zum nächstmöglichen Termin (im Schreiben „hilfsweise“ enthalten).");
+        "⚠️ Die Frist für diesen Termin ist rechnerisch verstrichen – die Kündigung wirkt dann zum nächstmöglichen Termin (im Schreiben „hilfsweise“ enthalten).",
+        "⚠️ By calculation the deadline for this date has passed – the cancellation then takes effect at the next possible date (the letter already says “hilfsweise zum nächstmöglichen Zeitpunkt”).");
     } else if (ctx.daysLeft <= 3) {
       if (level === "red") {
         p("⏰ 距截止日仅剩 " + ctx.daysLeft + " 天：邮寄可能来不及！请亲自或让证人当面递交原件。",
-          "⏰ Nur noch " + ctx.daysLeft + " Tage: Post könnte zu spät kommen! Original persönlich bzw. per Bote mit Zeuge übergeben.");
+          "⏰ Nur noch " + ctx.daysLeft + " Tage: Post könnte zu spät kommen! Original persönlich bzw. per Bote mit Zeuge übergeben.",
+          "⏰ Only " + ctx.daysLeft + " days left: post may be too slow! Hand over the original in person or by a messenger with a witness.");
       } else {
         p("⏰ 距截止日仅剩 " + ctx.daysLeft + " 天：起决定作用的是对方“收到”的日期而不是寄出日期。请今天就通过解约按钮/Email 发送，并同时发传真（保留发送报告）。",
-          "⏰ Nur noch " + ctx.daysLeft + " Tage: Entscheidend ist der Zugang, nicht das Absendedatum. Heute per Kündigungsbutton/E-Mail und zusätzlich per Fax (Sendebericht) senden.");
+          "⏰ Nur noch " + ctx.daysLeft + " Tage: Entscheidend ist der Zugang, nicht das Absendedatum. Heute per Kündigungsbutton/E-Mail und zusätzlich per Fax (Sendebericht) senden.",
+          "⏰ Only " + ctx.daysLeft + " days left: what counts is when they receive it, not when you send it. Send today via the cancellation button / e-mail and additionally by fax (keep the transmission report).");
         if (level === "green") level = "amber";
       }
     } else if (ctx.daysLeft <= 10 && level !== "green") {
-      p("⏰ 剩余 " + ctx.daysLeft + " 天，邮寄请预留至少3个工作日。", "⏰ Noch " + ctx.daysLeft + " Tage – für Post mindestens 3 Werktage einplanen.");
+      p("⏰ 剩余 " + ctx.daysLeft + " 天，邮寄请预留至少3个工作日。", "⏰ Noch " + ctx.daysLeft + " Tage – für Post mindestens 3 Werktage einplanen.", "⏰ " + ctx.daysLeft + " days left – allow at least 3 working days for post.");
     }
   }
 
   if (ctx.type === "widerruf") {
     p("撤回（Widerruf）：远程签订的合同通常有14天撤回期（§355 BGB），只需在期限内“发出”即可，Email 足够。",
-      "Widerruf: Bei Fernabsatzverträgen 14 Tage Widerrufsfrist (§355 BGB); rechtzeitige Absendung genügt, E-Mail reicht.");
+      "Widerruf: Bei Fernabsatzverträgen 14 Tage Widerrufsfrist (§355 BGB); rechtzeitige Absendung genügt, E-Mail reicht.",
+      "Withdrawal (Widerruf): contracts concluded at a distance usually have a 14-day withdrawal period (§355 BGB); sending it in time is enough, e-mail is fine.");
   }
 
   // Channel matrix

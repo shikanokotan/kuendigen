@@ -1,9 +1,10 @@
-import { CATEGORIES, REASONS, PROVIDERS } from "./data.js";
-import { t, L, getLang, setLang } from "./i18n.js";
-import { computeDeadline, verdict, parseDate, toISO, fmtDE, today, daysBetween, addDays } from "./rules.js";
-import { buildLetter } from "./letter.js";
-import { makePdf, makePlainPdf } from "./pdf.js";
-import { searchLocal, searchLinks, wikidataLookup, proxyScrape, proxyWebSearch } from "./search.js";
+import { CATEGORIES, REASONS, PROVIDERS } from "./data.js?v=202612071133";
+import { t, L, getLang, setLang } from "./i18n.js?v=202612071133";
+import { EN_RULES } from "./en.js?v=202612071133";
+import { computeDeadline, verdict, parseDate, toISO, fmtDE, today, daysBetween, addDays } from "./rules.js?v=202612071133";
+import { buildLetter } from "./letter.js?v=202612071133";
+import { makePdf, makePlainPdf } from "./pdf.js?v=202612071133";
+import { searchLocal, searchLinks, wikidataLookup, proxyScrape, proxyWebSearch } from "./search.js?v=202612071133";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -26,6 +27,8 @@ function applyI18n() {
   document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
   $("providerSearch").placeholder = t("searchPh");
   document.querySelectorAll("[data-lang]").forEach((b) => b.classList.toggle("on", b.dataset.lang === getLang()));
+  $("germanLetter").textContent = t("germanLetter");
+  $("germanLetter").hidden = !t("germanLetter");
 }
 
 // ---------- Step 1: categories ----------
@@ -288,7 +291,7 @@ function calc() {
     <div class="box"><div class="k">${esc(t("calcResult"))}</div><div class="v">${fmtDE(d.end)}</div></div>
     <div class="box"><div class="k">${esc(t("sendBy"))}</div><div class="v ${urgent ? "urgent" : ""}">${d.anytime ? esc(t("anytime")) : fmtDE(d.sendBy)}</div></div>
     <div class="box"><div class="k">${esc(t("daysLeft"))}</div><div class="v ${urgent ? "urgent" : ""}">${left ?? "—"}</div></div>
-    <div class="rule">§ ${esc(d.rule)} ${d.estimate ? esc(t("calcEstimate")) : ""}</div>`;
+    <div class="rule">${esc(getLang() === "en" ? EN_RULES[d.rule] ?? d.rule : d.rule)} ${d.estimate ? esc(t("calcEstimate")) : ""}</div>`;
   if (!state.endManual) $("endDate").value = d.end > today() ? toISO(d.end) : "";
   d.daysLeft = left;
   return d;

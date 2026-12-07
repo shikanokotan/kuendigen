@@ -1,3 +1,5 @@
+import { EN_STRINGS } from "./en.js?v=202612071133";
+
 export const STRINGS = {
   zh: {
     tagline: "德国合同快速解约：生成解约信 · 导出 PDF / Email · 查找解约地址 · 告诉你要不要寄挂号信",
@@ -103,8 +105,25 @@ export const STRINGS = {
   }
 };
 
-let lang = localStorage.getItem("kh_lang") || (navigator.language.startsWith("zh") ? "zh" : navigator.language.startsWith("de") ? "de" : "zh");
+STRINGS.en = EN_STRINGS;
+STRINGS.zh.title = "Kündigungshelfer – 德国合同快速解约";
+STRINGS.de.title = "Kündigungshelfer – Verträge in Deutschland schnell kündigen";
+STRINGS.zh.germanLetter = "解约信使用德语，这是德国公司通用的做法。";
+STRINGS.de.germanLetter = "";
+
+const LANGS = ["zh", "de", "en"];
+const urlLang = new URLSearchParams(location.search).get("lang");
+const nav = (navigator.language || "").toLowerCase();
+let lang = LANGS.includes(urlLang) ? urlLang
+  : localStorage.getItem("kh_lang") || (nav.startsWith("zh") ? "zh" : nav.startsWith("de") ? "de" : "en");
+if (!LANGS.includes(lang)) lang = "en";
 export const getLang = () => lang;
-export function setLang(l) { lang = l; localStorage.setItem("kh_lang", l); document.documentElement.lang = l === "zh" ? "zh-CN" : "de"; }
-export const t = (k) => STRINGS[lang][k] ?? STRINGS.zh[k] ?? k;
-export const L = (obj) => (obj ? obj[lang] ?? obj.zh ?? obj.de : "");
+export function setLang(l) {
+  lang = LANGS.includes(l) ? l : "en";
+  localStorage.setItem("kh_lang", lang);
+  document.documentElement.lang = { zh: "zh-CN", de: "de", en: "en" }[lang];
+  document.title = STRINGS[lang].title;
+}
+const fallback = () => (lang === "zh" ? STRINGS.zh : STRINGS.de);
+export const t = (k) => STRINGS[lang][k] ?? fallback()[k] ?? k;
+export const L = (obj) => (obj ? obj[lang] ?? (lang === "en" ? obj.de : obj.zh) ?? obj.de : "");

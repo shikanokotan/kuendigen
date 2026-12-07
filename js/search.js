@@ -4,7 +4,7 @@
 //  3. optional CORS proxy (your own Cloudflare Worker): web search + scrape Impressum/Kontakt/Kündigung pages
 //  4. always: prepared search links
 // No API key is needed for any of this.
-import { PROVIDERS } from "./data.js";
+import { PROVIDERS } from "./data.js?v=202612071133";
 
 const norm = (s) => (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9&+]/g, "");
 

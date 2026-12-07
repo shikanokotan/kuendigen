@@ -1,6 +1,6 @@
 // Builds the German cancellation letter (plain text + structured parts for the PDF).
-import { REASONS } from "./data.js";
-import { fmtDE, parseDate } from "./rules.js";
+import { REASONS } from "./data.js?v=202612071133";
+import { fmtDE, parseDate } from "./rules.js?v=202612071133";
 
 const FIELD_LABELS = {
   customerNo: "Kundennummer", contractNo: "Vertragsnummer", phoneNo: "Rufnummer", meterNo: "Zählernummer",
