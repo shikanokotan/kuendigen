@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kündigungshelfer – 德国合同快速解约</title>
+  <meta name="description" content="Kündigungsschreiben erstellen, als PDF oder E-Mail senden, Kündigungsadresse finden – und erfahren, ob ein Einschreiben nötig ist.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>✂️</text></svg>">
+  <link rel="stylesheet" href="css/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-inner">
+      <div class="brand">
+        <span class="logo">✂️</span>
+        <div>
+          <h1>Kündigungshelfer</h1>
+          <p class="tagline" data-i18n="tagline"></p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <div class="lang" role="group" aria-label="Language">
+          <button type="button" data-lang="zh">中文</button>
+          <button type="button" data-lang="de">DE</button>
+        </div>
+        <button type="button" class="icon-btn" id="openSettings" aria-label="Settings">⚙️</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap layout">
+    <section class="col-form">
+      <!-- Step 1 -->
+      <div class="card">
+        <h2 data-i18n="s1"></h2>
+        <div id="catGrid" class="cat-grid"></div>
+        <div id="catTips" class="tip" hidden></div>
+      </div>
+
+      <!-- Step 2 -->
+      <div class="card" id="step2">
+        <h2 data-i18n="s2"></h2>
+        <div class="search-row">
+          <input id="providerSearch" type="search" autocomplete="off">
+          <button type="button" id="onlineSearch" class="btn secondary" data-i18n="online"></button>
+        </div>
+        <div id="suggestions" class="suggestions"></div>
+        <div id="providerInfo"></div>
+        <div id="onlineResults" class="online-results" hidden></div>
+
+        <details id="recipientBox" class="sub" open>
+          <summary data-i18n="recipient"></summary>
+          <div class="grid2">
+            <label class="full"><span data-i18n="recName"></span><textarea id="recName" rows="2"></textarea></label>
+            <label class="full"><span data-i18n="recStreet"></span><input id="recStreet"></label>
+            <label><span data-i18n="recZip"></span><input id="recZip" inputmode="numeric"></label>
+            <label><span data-i18n="recCity"></span><input id="recCity"></label>
+            <label><span data-i18n="recEmail"></span><input id="recEmail" type="email"></label>
+            <label><span data-i18n="recFax"></span><input id="recFax"></label>
+            <label class="full"><span data-i18n="recUrl"></span><input id="recUrl" type="url"></label>
+          </div>
+          <p class="warn small" data-i18n="checkInvoice"></p>
+        </details>
+      </div>
+
+      <!-- Step 3 -->
+      <div class="card" id="step3">
+        <h2 data-i18n="s3"></h2>
+        <p class="muted small" data-i18n="stepHint"></p>
+        <h3 data-i18n="you"></h3>
+        <div class="grid2">
+          <label class="full"><span data-i18n="name"></span><input id="name" autocomplete="name"></label>
+          <label class="full"><span data-i18n="street"></span><input id="street" autocomplete="street-address"></label>
+          <label><span data-i18n="zip"></span><input id="zip" autocomplete="postal-code" inputmode="numeric"></label>
+          <label><span data-i18n="city"></span><input id="city" autocomplete="address-level2"></label>
+          <label class="full"><span data-i18n="email"></span><input id="email" type="email" autocomplete="email"></label>
+          <label class="full check"><input type="checkbox" id="remember"> <span data-i18n="remember"></span></label>
+        </div>
+
+        <h3 data-i18n="contract"></h3>
+        <div id="contractFields" class="grid2"></div>
+
+        <h3 data-i18n="ctype"></h3>
+        <div class="seg" id="typeSeg">
+          <label><input type="radio" name="ctype" value="ordentlich" checked> <span data-i18n="t_ord"></span></label>
+          <label><input type="radio" name="ctype" value="ausserordentlich"> <span data-i18n="t_ao"></span></label>
+          <label><input type="radio" name="ctype" value="widerruf"> <span data-i18n="t_wd"></span></label>
+        </div>
+        <div id="reasonBox" class="grid2"></div>
+
+        <h3 data-i18n="options"></h3>
+        <div id="optionsBox" class="checks"></div>
+        <label class="full"><span data-i18n="extra"></span><textarea id="extra" rows="2"></textarea></label>
+      </div>
+
+      <!-- Step 4 -->
+      <div class="card" id="step4">
+        <h2 data-i18n="s4"></h2>
+        <div class="grid3" id="calcInputs">
+          <label><span data-i18n="calcStart"></span><input id="cStart" type="date"></label>
+          <label><span data-i18n="calcMin"></span><input id="cMin" type="number" min="0" max="120"></label>
+          <label><span data-i18n="calcNotice"></span>
+            <span class="inline"><input id="cNotice" type="number" min="0" max="36"><select id="cUnit"><option value="day" data-i18n="u_day"></option><option value="week" data-i18n="u_week"></option><option value="month" data-i18n="u_month"></option></select></span>
+          </label>
+          <label><span data-i18n="calcRenew"></span><select id="cRenew"><option value="monthly" data-i18n="r_monthly"></option><option value="yearly" data-i18n="r_yearly"></option><option value="none" data-i18n="r_none"></option></select></label>
+          <label class="check" id="grundWrap"><input type="checkbox" id="cGrund"> <span data-i18n="grund"></span></label>
+          <label class="check" id="probeWrap"><input type="checkbox" id="cProbe"> <span data-i18n="probezeit"></span></label>
+        </div>
+        <div id="calcOut" class="calc-out"></div>
+        <div class="grid2">
+          <label><span data-i18n="useDate"></span><input id="endDate" type="date"></label>
+        </div>
+      </div>
+    </section>
+
+    <aside class="col-result">
+      <div class="card sticky">
+        <h2 data-i18n="s5"></h2>
+        <div id="verdict"></div>
+        <div id="onlineOnlyBox"></div>
+
+        <div id="sendBox" class="send-box">
+          <div id="sendHint" class="small send-hint" hidden></div>
+          <div class="send-main">
+            <button type="button" class="btn big" id="btnMail"></button>
+            <button type="button" class="btn big" id="btnPdf"></button>
+          </div>
+          <div id="mailTo" class="small muted"></div>
+          <div id="mailAlt" class="send-alt small">
+            <a id="lnkGmail" href="#" target="_blank" rel="noopener" data-i18n="gmail"></a>
+            <a id="lnkOutlook" href="#" target="_blank" rel="noopener" data-i18n="outlook"></a>
+            <button type="button" class="linkish" id="btnShare" data-i18n="sharePdf" hidden></button>
+          </div>
+          <p id="mailNote" class="muted small" data-i18n="mailNote"></p>
+        </div>
+
+        <h3 data-i18n="preview"></h3>
+        <textarea id="preview" class="preview" spellcheck="false"></textarea>
+        <div class="actions">
+          <button type="button" class="btn ghost" id="btnCopy" data-i18n="copy"></button>
+          <button type="button" class="btn ghost" id="btnPrint" data-i18n="print"></button>
+          <button type="button" class="btn ghost" id="btnIcs" data-i18n="ics"></button>
+          <button type="button" class="btn ghost" id="btnReset" hidden>↺</button>
+        </div>
+
+        <details class="sub" id="signBox">
+          <summary data-i18n="signTitle"></summary>
+          <canvas id="signPad" width="500" height="160"></canvas>
+          <div class="row"><button type="button" class="btn ghost small" id="signClear" data-i18n="signClear"></button></div>
+          <p class="warn small" data-i18n="signNote"></p>
+        </details>
+
+        <details class="sub">
+          <summary data-i18n="after"></summary>
+          <ul class="small">
+            <li data-i18n="after1"></li><li data-i18n="after2"></li><li data-i18n="after3"></li>
+          </ul>
+        </details>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="wrap foot">
+    <p class="small muted"><span data-i18n="privacy"></span> <span data-i18n="disclaimer"></span></p>
+  </footer>
+
+  <dialog id="settings">
+    <form method="dialog" class="settings">
+      <h2 data-i18n="settings"></h2>
+      <label><span data-i18n="proxy"></span><input id="setProxy" type="url" placeholder="https://kuendigen-proxy.<you>.workers.dev"></label>
+      <p class="small muted" data-i18n="settingsNote"></p>
+      <div class="row end"><button class="btn" value="save" data-i18n="close"></button></div>
+    </form>
+  </dialog>
+
+  <div id="printArea" aria-hidden="true"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,265 @@
+// Legal rules engine: which delivery method is required/recommended,
+// and the deadline calculator (Kündigungsfrist).
+
+const DAY = 86400000;
+
+export function parseDate(s) {
+  if (!s) return null;
+  const [y, m, d] = s.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+export function toISO(d) {
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+export function fmtDE(d) {
+  return d ? d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "numeric" }) : "";
+}
+export function today() {
+  const n = new Date();
+  return new Date(n.getFullYear(), n.getMonth(), n.getDate());
+}
+const lastDay = (y, m) => new Date(y, m + 1, 0).getDate();
+const isMonthEnd = (d) => d.getDate() === lastDay(d.getFullYear(), d.getMonth());
+
+export function addMonths(d, n) {
+  const y = d.getFullYear(), m = d.getMonth() + n;
+  const target = new Date(y, m, 1);
+  const day = isMonthEnd(d) ? lastDay(target.getFullYear(), target.getMonth()) : Math.min(d.getDate(), lastDay(target.getFullYear(), target.getMonth()));
+  return new Date(target.getFullYear(), target.getMonth(), day);
+}
+export const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+export const daysBetween = (a, b) => Math.round((b - a) / DAY);
+
+function addNotice(d, notice, sign = 1) {
+  const v = (notice.value || 0) * sign;
+  if (notice.unit === "month") return addMonths(d, v);
+  if (notice.unit === "week") return addDays(d, v * 7);
+  return addDays(d, v);
+}
+// Latest day the notice must be RECEIVED for a contract ending on `end` (§188 BGB, counted backwards).
+export function latestReceipt(end, notice) {
+  return addNotice(end, notice, -1);
+}
+
+function easter(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(y, month - 1, day);
+}
+// Nationwide public holidays (regional ones such as Heilige Drei Könige are not included).
+export function isHoliday(dt) {
+  const y = dt.getFullYear(), key = `${dt.getMonth() + 1}-${dt.getDate()}`;
+  if (["1-1", "5-1", "10-3", "12-25", "12-26"].includes(key)) return true;
+  const e = easter(y);
+  return [-2, 1, 39, 50].some((off) => toISO(addDays(e, off)) === toISO(dt));
+}
+
+function nthWorkday(y, m, n) {
+  // Werktage Mon–Fri (BGH VIII ZR 291/09: Saturday does not count for the Karenzzeit), excluding nationwide holidays.
+  let count = 0;
+  for (let d = 1; d <= 31; d++) {
+    const dt = new Date(y, m, d);
+    const wd = dt.getDay();
+    if (wd !== 0 && wd !== 6 && !isHoliday(dt)) { count++; if (count === n) return dt; }
+  }
+  return null;
+}
+
+/**
+ * Compute the earliest possible end of contract and the latest receipt date.
+ * input: { catId, start, minTerm, notice:{value,unit}, renewal: "monthly"|"yearly"|"none",
+ *          renewalMonths, grundversorgung, probezeit, now }
+ */
+export function computeDeadline(input) {
+  const now = input.now || today();
+  const notice = input.notice || { value: 1, unit: "month" };
+  const out = { end: null, sendBy: null, rule: "" };
+
+  if (input.catId === "miete") {
+    const third = nthWorkday(now.getFullYear(), now.getMonth(), 3);
+    const base = now <= third ? now.getMonth() : now.getMonth() + 1;
+    const endMonth = new Date(now.getFullYear(), base + 2, 1);
+    out.end = new Date(endMonth.getFullYear(), endMonth.getMonth(), lastDay(endMonth.getFullYear(), endMonth.getMonth()));
+    const sbMonth = new Date(now.getFullYear(), base, 1);
+    out.sendBy = nthWorkday(sbMonth.getFullYear(), sbMonth.getMonth(), 3);
+    out.rule = "§573c BGB: 3 Monate, Zugang bis 3. Werktag";
+    return out;
+  }
+  if (input.catId === "arbeit") {
+    const days = input.probezeit ? 14 : (notice.unit === "week" ? notice.value * 7 : null);
+    if (input.probezeit) {
+      out.end = addDays(now, 14); out.sendBy = now; out.anytime = true; out.rule = "§622 Abs. 3 BGB: Probezeit 2 Wochen";
+      return out;
+    }
+    if (days === 28) {
+      let d = addDays(now, 28);
+      while (!(d.getDate() === 15 || isMonthEnd(d))) d = addDays(d, 1);
+      out.end = d; out.sendBy = addDays(d, -28);
+      out.rule = "§622 Abs. 1 BGB: 4 Wochen zum 15. oder Monatsende";
+      return out;
+    }
+    // contractual notice, usually "zum Monatsende"
+    let d = addNotice(now, notice);
+    d = new Date(d.getFullYear(), d.getMonth(), lastDay(d.getFullYear(), d.getMonth()));
+    out.end = d; out.sendBy = latestReceipt(d, notice);
+    out.rule = "Vertragliche Frist zum Monatsende";
+    return out;
+  }
+  if (input.catId === "krankenkasse") {
+    const e = new Date(now.getFullYear(), now.getMonth() + 3, 0);
+    out.end = e; out.sendBy = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    out.rule = "§175 SGB V: 2 volle Kalendermonate";
+    return out;
+  }
+  if (input.grundversorgung) {
+    out.end = addDays(now, 14); out.sendBy = now; out.anytime = true;
+    out.rule = "§20 StromGVV / GasGVV: 2 Wochen";
+    return out;
+  }
+
+  const start = input.start;
+  if (!start) {
+    out.end = addNotice(now, notice); out.sendBy = now; out.anytime = true;
+    out.rule = "Ohne Vertragsbeginn: heute + Kündigungsfrist (Schätzung)";
+    out.estimate = true;
+    return out;
+  }
+  const minTerm = Number(input.minTerm || 0);
+  const minEnd = addDays(addMonths(start, minTerm), -1);
+  if (minTerm > 0 && latestReceipt(minEnd, notice) >= now) {
+    out.end = minEnd; out.sendBy = latestReceipt(minEnd, notice);
+    out.rule = "Ende der Mindestlaufzeit";
+    return out;
+  }
+
+  // After the minimum term.
+  const newLaw = start >= new Date(2022, 2, 1) || (["mobilfunk", "internet"].includes(input.catId) && start >= new Date(2021, 11, 1));
+  let renewal = input.renewal;
+  if (renewal === "monthly" && !newLaw) renewal = "yearly";
+
+  if (renewal === "monthly") {
+    const n = notice.value ? notice : { value: 1, unit: "month" };
+    out.end = addNotice(now, n.unit === "month" && n.value > 1 ? { value: 1, unit: "month" } : n);
+    out.sendBy = now; out.anytime = true;
+    out.rule = "Stillschweigend verlängert → jederzeit mit max. 1 Monat Frist (§309 Nr. 9 BGB / §56 TKG)";
+    return out;
+  }
+  if (renewal === "yearly") {
+    const months = Number(input.renewalMonths || 12);
+    let periodEnd = minTerm > 0 ? minEnd : addDays(addMonths(start, months), -1);
+    let guard = 0;
+    while (latestReceipt(periodEnd, notice) < now && guard++ < 200) {
+      periodEnd = addDays(addMonths(addDays(periodEnd, 1), months), -1);
+    }
+    out.end = periodEnd; out.sendBy = latestReceipt(periodEnd, notice);
+    out.rule = newLaw ? "Verlängerung um Laufzeitperiode" : "Altvertrag (vor 01.03.2022): Verlängerung um bis zu 12 Monate";
+    return out;
+  }
+  out.end = addNotice(now, notice); out.sendBy = now; out.anytime = true;
+  out.rule = "Unbefristet: heute + Kündigungsfrist";
+  return out;
+}
+
+/**
+ * Decide the required / recommended delivery method.
+ * ctx: { cat, provider, start (Date|null), daysLeft (number|null), type: "ordentlich"|"ausserordentlich"|"widerruf" }
+ * returns { level: "red"|"amber"|"green", key, channels:[{id, status:"best"|"ok"|"no"}], points:[{zh,de}] }
+ */
+export function verdict(ctx) {
+  const { cat, provider } = ctx;
+  let form = provider?.formOverride || cat.form;
+  const points = [];
+  const p = (zh, de) => points.push({ zh, de });
+  let level = "green";
+  let key = "textform";
+
+  const preOct2016 = ctx.start && ctx.start < new Date(2016, 9, 1);
+
+  if (form === "schrift") {
+    level = "red"; key = "schriftform";
+    p(
+      cat.id === "miete"
+        ? "§568 BGB 规定租房解约必须采用法定书面形式：纸质原件 + 所有租客亲笔签名。Email、PDF、传真、扫描件、WhatsApp 全部无效。"
+        : "§623 BGB 规定劳动合同解约必须采用法定书面形式：纸质原件 + 亲笔签名。Email、PDF、传真、扫描件全部无效。",
+      cat.id === "miete"
+        ? "§568 BGB: Gesetzliche Schriftform – Papieroriginal mit eigenhändiger Unterschrift aller Mieter. E-Mail, PDF, Fax, Scan, WhatsApp sind unwirksam."
+        : "§623 BGB: Gesetzliche Schriftform – Papieroriginal mit eigenhändiger Unterschrift. E-Mail, PDF, Fax, Scan sind unwirksam."
+    );
+    p("挂号信不是法律要求，但你需要证明对方已收到（Zugang）。推荐：Einwurf-Einschreiben（投入信箱挂号信，有投递记录），并请证人看着你装信封。最稳妥：由证人当面递交或请对方签收副本。",
+      "Einschreiben ist nicht vorgeschrieben, aber du musst den Zugang beweisen. Empfehlung: Einwurf-Einschreiben und einen Zeugen beim Eintüten. Am sichersten: persönliche Übergabe durch einen Boten/Zeugen oder Empfangsquittung auf einer Kopie.");
+    p("不推荐 Einschreiben mit Rückschein（回执挂号信）：对方不在家或拒收时信件进入邮局待取，可能导致未及时送达。",
+      "Nicht empfohlen: Einschreiben mit Rückschein – bei Abwesenheit landet der Brief in der Filiale und gilt ggf. erst bei Abholung (oder gar nicht) als zugegangen.");
+  } else if (form === "special" && cat.id === "rundfunk") {
+    level = "amber"; key = "rundfunk";
+    p("最佳方式：rundfunkbeitrag.de 官方免费在线表格。或寄签名信件并附证明材料。", "Am besten: kostenloses Online-Formular auf rundfunkbeitrag.de. Alternativ unterschriebener Brief mit Nachweisen.");
+    p("Email 不被官方接受为注销方式。寄信时建议用 Einwurf-Einschreiben 保留凭证；在收到书面确认前继续缴费。", "E-Mail wird nicht als Abmeldeweg angeboten. Per Post am besten als Einwurf-Einschreiben; bis zur schriftlichen Bestätigung weiterzahlen.");
+  } else if (form === "special" && cat.id === "krankenkasse") {
+    level = "green"; key = "gkv";
+    p("公立医保（GKV）换保险公司无需自己解约：直接加入新公司即可（§175 SGB V）。", "GKV-Wechsel: keine eigene Kündigung nötig – einfach bei der neuen Kasse Mitglied werden (§175 SGB V).");
+    p("私立医保（PKV）/附加险：Textform 即可（Email/PDF）。PKV 解约时必须证明已有后续保险（Anschlussversicherung，§205 VVG），否则解约无效！", "PKV / Zusatzversicherung: Textform genügt. Bei PKV muss eine Anschlussversicherung nachgewiesen werden (§205 Abs. 6 VVG), sonst ist die Kündigung unwirksam!");
+  } else if (form === "satzung") {
+    level = "amber"; key = "satzung";
+    p("协会章程不是格式条款（§310 Abs.4 BGB），§309 Nr.13 的 Textform 保护不适用——章程可以要求书面签名。", "Vereinssatzungen sind keine AGB (§310 Abs. 4 BGB) – §309 Nr. 13 gilt nicht, die Satzung darf Schriftform verlangen.");
+    p("请查看章程。不确定时：打印、亲笔签名后寄出（Einwurf-Einschreiben），可同时发送 Email 扫描件。", "Satzung prüfen. Im Zweifel: ausdrucken, unterschreiben, per Einwurf-Einschreiben senden – zusätzlich Scan per E-Mail.");
+  } else {
+    // Textform world
+    if (preOct2016) {
+      level = "amber"; key = "alt2016";
+      p("合同签订于2016年10月1日之前：当时的格式条款可以约定“书面形式”。此时最好寄送签名信件；不过按 §127 Abs.2 BGB，约定的书面形式通常也可以通过传真满足。",
+        "Vertrag vor dem 01.10.2016: Damals durfte die AGB „Schriftform“ verlangen. Sicher ist ein unterschriebener Brief; nach §127 Abs. 2 BGB genügt bei vereinbarter Schriftform meist auch ein Fax.");
+    } else {
+      p("消费者合同（2016年10月1日后签订）：法律只要求 Textform（§126b BGB），格式条款不能要求更严（§309 Nr.13 BGB）。Email、PDF 附件、传真、在线解约按钮都有效，无需亲笔签名，也无需挂号信。",
+        "Verbrauchervertrag ab 01.10.2016: Textform genügt (§126b BGB), strengere Formen in AGB sind unwirksam (§309 Nr. 13 BGB). E-Mail, PDF-Anhang, Fax und Kündigungsbutton sind wirksam – keine Unterschrift, kein Einschreiben nötig.");
+    }
+    if (cat.btn) {
+      p("在线签订的合同，商家必须在网站提供「Verträge hier kündigen」解约按钮（§312k BGB），提交后会立即收到确认——这是最方便、证据最可靠的方式。",
+        "Online abgeschlossene Verträge: Der Anbieter muss einen Button „Verträge hier kündigen“ anbieten (§312k BGB). Du erhältst sofort eine Bestätigung – bequemster und beweissicherer Weg.");
+    }
+    p("举证责任在你：务必要求书面确认。若1–2周内未收到确认，请在截止日前通过传真或 Einwurf-Einschreiben再发一次。",
+      "Du trägst die Beweislast für den Zugang: Bestätigung anfordern. Kommt binnen 1–2 Wochen keine, vor Fristende per Fax oder Einwurf-Einschreiben nachsenden.");
+  }
+
+  // Urgency
+  if (ctx.daysLeft != null) {
+    if (ctx.daysLeft < 0) {
+      p("⚠️ 按计算，本期解约截止日已过：解约将在下一个可能的时点生效（信中已写“hilfsweise zum nächstmöglichen Zeitpunkt”）。",
+        "⚠️ Die Frist für diesen Termin ist rechnerisch verstrichen – die Kündigung wirkt dann zum nächstmöglichen Termin (im Schreiben „hilfsweise“ enthalten).");
+    } else if (ctx.daysLeft <= 3) {
+      if (level === "red") {
+        p("⏰ 距截止日仅剩 " + ctx.daysLeft + " 天：邮寄可能来不及！请亲自或让证人当面递交原件。",
+          "⏰ Nur noch " + ctx.daysLeft + " Tage: Post könnte zu spät kommen! Original persönlich bzw. per Bote mit Zeuge übergeben.");
+      } else {
+        p("⏰ 距截止日仅剩 " + ctx.daysLeft + " 天：起决定作用的是对方“收到”的日期而不是寄出日期。请今天就通过解约按钮/Email 发送，并同时发传真（保留发送报告）。",
+          "⏰ Nur noch " + ctx.daysLeft + " Tage: Entscheidend ist der Zugang, nicht das Absendedatum. Heute per Kündigungsbutton/E-Mail und zusätzlich per Fax (Sendebericht) senden.");
+        if (level === "green") level = "amber";
+      }
+    } else if (ctx.daysLeft <= 10 && level !== "green") {
+      p("⏰ 剩余 " + ctx.daysLeft + " 天，邮寄请预留至少3个工作日。", "⏰ Noch " + ctx.daysLeft + " Tage – für Post mindestens 3 Werktage einplanen.");
+    }
+  }
+
+  if (ctx.type === "widerruf") {
+    p("撤回（Widerruf）：远程签订的合同通常有14天撤回期（§355 BGB），只需在期限内“发出”即可，Email 足够。",
+      "Widerruf: Bei Fernabsatzverträgen 14 Tage Widerrufsfrist (§355 BGB); rechtzeitige Absendung genügt, E-Mail reicht.");
+  }
+
+  // Channel matrix
+  const hasEmail = !!(provider?.email);
+  const hasBtn = !!(provider?.cancelUrl || provider?.contactForm || provider?.onlineOnly);
+  const channels = [];
+  if (level === "red") {
+    channels.push({ id: "bote", status: "best" }, { id: "einwurf", status: "best" }, { id: "rueckschein", status: "ok" },
+      { id: "email", status: "no" }, { id: "fax", status: "no" }, { id: "button", status: "no" });
+  } else if (key === "rundfunk") {
+    channels.push({ id: "button", status: "best" }, { id: "einwurf", status: "ok" }, { id: "email", status: "no" });
+  } else if (key === "satzung" || key === "alt2016") {
+    channels.push({ id: "einwurf", status: "best" }, { id: "fax", status: "ok" }, { id: "email", status: hasEmail ? "ok" : "ok" }, { id: "button", status: hasBtn ? "ok" : "ok" });
+  } else {
+    channels.push({ id: "button", status: hasBtn || cat.btn ? "best" : "ok" }, { id: "email", status: "best" }, { id: "fax", status: "ok" },
+      { id: "brief", status: "ok" }, { id: "einwurf", status: "ok" });
+  }
+  return { level, key, points, channels };
+}
